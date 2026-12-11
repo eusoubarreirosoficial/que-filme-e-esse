@@ -211,9 +211,10 @@ label{font-weight:600;display:block;margin:12px 0 4px}
       <div class="row"><button id="resetScore">Zerar placar</button></div>
     </div>
   </div>
-  <p class="small mut" style="margin:0">Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. Imagens © seus respectivos donos. Sala online via ntfy.sh: use um código difícil de adivinhar. <span id="appv"></span></p>
+  <p class="small mut" style="margin:0">Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. Imagens © seus respectivos donos. Sala online via servidor MQTT público (HiveMQ, com EMQX de reserva): use um código difícil de adivinhar. <span id="appv"></span></p>
 </section>
 
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/mqtt@5.16.1/dist/mqtt.min.js';document.head.appendChild(s)"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -222,8 +223,8 @@ const load=(k,d)=>{try{const v=localStorage.getItem('qfe_'+k);return v?JSON.pars
 const save=(k,v)=>{try{localStorage.setItem('qfe_'+k,JSON.stringify(v))}catch{}};
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const pick=a=>a[Math.floor(Math.random()*a.length)];
-const IMG='https://image.tmdb.org/t/p/',NTFY='https://ntfy.sh/',MAXP=8;
-const APPV=12;
+const IMG='https://image.tmdb.org/t/p/',MAXP=8;
+const APPV=13;
 const newId=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 
 /* ---------- estado (com conversão da versão de 2 jogadores) ---------- */
@@ -256,27 +257,26 @@ function mergePlayers(list,removed){
   for(const p of list||[]){const cur=P(p.id);if(cur)cur.name=p.name;else S.players.push({id:p.id,name:p.name,t:p.t||Date.now()})}
 }
 
-/* ---------- sala online (ntfy.sh) ---------- */
+/* ---------- sala online (MQTT) ---------- */
 const cid=Math.random().toString(36).slice(2,10);
-let room=load('room',''),es=null,sTimer=null,joining=false;
+let room=load('room',''),client=null,base='',sTimer=null,joining=false;
 const lastV={},lastF={};
-const topic=()=>'qfe-'+room;
 const clean=c=>c.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9_-]/g,'').slice(0,40);
 const hhmm=()=>new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
 function setSync(t,c){const el=$('sync');el.textContent=t;el.className='sync'+(c?' '+c:'')}
-function pub(k,d,nocache){
-  if(!room)return;
+function pub(k,d){
+  if(!room||!client)return;
   const v=(lastV[k]||0)+1;lastV[k]=v;lastF[k]=cid;
   let body=JSON.stringify({k,pv:APPV,from:cid,who:me?N(me):'',v,d});
   if(body.length>3900&&k==='r'&&d&&d.item){d={...d,frames:d.frames.slice(0,8),item:{...d.item,names:d.item.names.slice(0,8)}};body=JSON.stringify({k,pv:APPV,from:cid,who:me?N(me):'',v,d})}
-  fetch(NTFY+topic()+(nocache?'?cache=no':''),{method:'POST',body}).catch(()=>setSync('falha ao enviar','err'));
+  try{client.publish(base+'/'+k.replace(':','/'),body,{qos:0,retain:k!=='j'})}catch{setSync('falha ao enviar','err')}
 }
 const stateData=()=>({players:S.players,removed:S.removed,score:S.score,ch:S.ch,zoom:S.zoom,hist:S.hist.slice(-12),started:!!S.started});
 let lastQ='';
 const qData=()=>S.pool.filter(p=>p.by===me).map(p=>[p.id,p.media==='movie'?'m':'t',p.title,p.year||'']);
 function pubQ(force){if(!room||!me)return;const d=qData(),j=JSON.stringify(d);if(!force&&j===lastQ)return;lastQ=j;pub('q:'+me,d)}
 const pubState=()=>{clearTimeout(sTimer);sTimer=setTimeout(()=>{pub('s',stateData());pubQ()},300)};
-function onMsg(raw,evTime){
+function onMsg(raw){
   let m;try{m=JSON.parse(raw)}catch{return}
   if(!m||typeof m.k!=='string'||m.from===cid)return;
   if(!m.pv||m.pv<APPV){if(!joining)showWarn(`Alguém na sala está com uma versão antiga do jogo e não aparece pra você. Peça pra essa pessoa abrir o link de novo e tocar em "Atualizar agora" quando aparecer, ou recarregar a página.`);return}
@@ -310,30 +310,46 @@ function onMsg(raw,evTime){
   drawAll();
   if(m.who)setSync(`sincronizado com ${m.who} · ${hhmm()}`,'on');
 }
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const BROKERS=load('broker',null)?[load('broker',null)]:['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'];
+function connectOnce(url){
+  return new Promise(res=>{
+    let c;try{c=mqtt.connect(url,{clientId:'qfe_'+cid+Math.random().toString(36).slice(2,6),clean:true,connectTimeout:8000,reconnectPeriod:3000,keepalive:30})}catch{return res(null)}
+    const to=setTimeout(()=>{try{c.end(true)}catch{}res(null)},9000);
+    c.once('connect',()=>{clearTimeout(to);res(c)});
+    c.on('error',()=>{});
+  });
+}
+function closeClient(){const c=client;client=null;if(c)setTimeout(()=>{try{c.end()}catch{}},400)}
 async function joinRoom(code,name){
-  if(es){es.close();es=null}
-  room=code;save('room',room);setSync('conectando…');
+  closeClient();
+  room=code;save('room',room);setSync('conectando…');drawRoom();
+  for(let i=0;i<60&&!window.mqtt;i++)await wait(100);
+  if(!window.mqtt){setSync('não carregou a sala (confira a internet)','err');return}
+  base='qfe/v13/'+code;
+  let c=null;for(const u of BROKERS){c=await connectOnce(u);if(c)break}
+  if(!c||room!==code){if(c)c.end(true);setSync('sem conexão com a sala','err');return}
+  client=c;
   let found=false;joining=true;
-  try{
-    const txt=await (await fetch(`${NTFY}${topic()}/json?poll=1&since=12h`)).text();
-    for(const line of txt.split('\n')){if(!line.trim())continue;try{const ev=JSON.parse(line);if(ev.event==='message'){const b=JSON.parse(ev.message);if(b.k==='s'&&b.d?.players)found=true;onMsg(ev.message,ev.time)}}catch{}}
-  }catch{setSync('sem conexão com a sala','err')}
+  client.on('message',(t,p)=>{const raw=p.toString();if(!raw)return;try{const m=JSON.parse(raw);if(joining&&m.k==='s'&&m.d?.players&&m.pv===APPV)found=true}catch{}onMsg(raw)});
+  await new Promise(r=>client.subscribe(base+'/#',{qos:0},()=>r()));
+  await wait(1500);
   joining=false;
   if(!found){S.players=[];S.removed=[];S.score={};S.hist=[];S.pool=S.pool.filter(p=>p.by===me);R=null;S.started=false}
   myReady=false;
   if(name){
     const same=plist().find(p=>p.name.trim().toLowerCase()===name.trim().toLowerCase());
     if(same)me=same.id;
-    else{if(!me||P(me))me=me&&!P(me)?me:newId();S.players.push({id:me,name,t:Date.now()});pub('j',{id:me,name,t:Date.now()})}
+    else{if(!me||P(me))me=me&&!P(me)?me:newId();S.players.push({id:me,name,t:Date.now()})}
     save('meId',me);
   }
   validCh();save('state',S);
   pub('s',stateData());if(!found)pub('r',R);pubQ(true);
+  client.on('connect',()=>{setSync('na sala','on');hello(true)});
+  client.on('reconnect',()=>setSync('reconectando…','err'));
+  client.on('offline',()=>setSync('sem conexão · tentando de novo','err'));
+  setSync('na sala','on');
   drawRoom();drawAll();
-  es=new EventSource(`${NTFY}${topic()}/sse`);
-  es.onopen=()=>{if($('sync').textContent.startsWith('conect'))setSync('na sala','on')};
-  es.onmessage=e=>{try{const ev=JSON.parse(e.data);if(ev.event==='message')onMsg(ev.message)}catch{}};
-  es.onerror=()=>setSync('reconectando…','err');
   hello(true);
 }
 function leaveRoom(){
@@ -342,9 +358,10 @@ function leaveRoom(){
     S.pool=S.pool.filter(p=>p.by!==me);
     if(S.ch===me)S.ch=nextAfter(me);
     if(R&&!R.done&&R.ch===me)R=null;
-    pub('s',stateData());pub('q:'+me,[]);if(!R)pub('r',null);
+    pub('s',stateData());if(!R)pub('r',null);
+    try{client&&client.publish(base+'/q/'+me,'',{qos:0,retain:true})}catch{}
   }
-  if(es){es.close();es=null}room='';save('room','');setSync('jogando neste aparelho');drawRoom();drawAll()}
+  closeClient();room='';save('room','');setSync('jogando neste aparelho');drawRoom();drawAll()}
 function drawRoom(){
   if(room)$('roomIn').value=room;
   if(me&&P(me)&&!$('myName').value)$('myName').value=N(me);
@@ -356,7 +373,7 @@ function drawRoom(){
 }
 
 /* ---------- presença e sala de espera ---------- */
-function hello(ask){if(!inRoomMe())return;readyMap[me]=myReady;pub('j',{id:me,name:N(me),t:P(me).t,ready:myReady,ask:!!ask},true)}
+function hello(ask){if(!inRoomMe())return;readyMap[me]=myReady;pub('j',{id:me,name:N(me),t:P(me).t,ready:myReady,ask:!!ask})}
 function checkStart(){
   if(!inLobby()||!inRoomMe())return;
   const a=activeList();
