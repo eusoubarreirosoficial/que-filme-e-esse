@@ -45,6 +45,8 @@ input[type=text],input[type=password]{width:100%;min-height:46px;padding:0 14px;
   <div class="score"><div class="score" id="score"></div><span class="sync" id="sync">jogando neste aparelho</span></div>
   <nav class="links"><a href="#how" id="howLink">Como jogar</a><a href="#ajustes">Ajustes</a></nav>
 </header>
+<div class="warn" id="warn" hidden></div>
+<style>.warn{max-width:1500px;margin:0 auto 10px;padding:10px max(2vw,16px);display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#ffd25a;color:#2a1a00;font-weight:600}.warn button{background:#2a1a00;color:#ffd25a}</style>
 
 <style>
 .app{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(330px,1fr);gap:18px;padding:0 max(2vw,16px) 16px;max-width:1500px;margin:0 auto;height:calc(100vh - 70px);min-height:520px}
@@ -161,6 +163,8 @@ label{font-weight:600;display:block;margin:12px 0 4px}
 .hist{list-style:none;padding:0;margin:0;display:grid;gap:6px}
 .hist li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}
 .ok{color:var(--acc)}.no{color:var(--mut)}
+.inroom{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px}.inroom li{background:#ffffff14;border-radius:999px;padding:6px 14px;font-weight:600}.inroom li.me{background:#3fc1b533;color:var(--acc)}
+.qlist.hid li span{filter:blur(6px)}
 .prow{display:flex;gap:8px;margin-bottom:8px;align-items:center}.prow input{flex:1}.prow .you{font-size:13px;color:var(--acc);white-space:nowrap}
 </style>
 <section class="more">
@@ -189,9 +193,10 @@ label{font-weight:600;display:block;margin:12px 0 4px}
         <div class="row"><input type="text" id="roomIn" placeholder="Código da sala (ex.: filme-7k2p9x)" style="flex:1"><button id="roomGen" type="button">Gerar código</button></div>
       </div>
       <div class="row"><button class="pri" id="roomBtn">Entrar na sala</button><span id="roomInfo" class="small mut"></span></div>
-      <label>3. Jogadores (2 a 8)</label>
+      <label id="playersLabel">3. Jogadores (2 a 8)</label>
       <p class="small mut" style="margin:0 0 6px" id="playersHelp">Jogando num aparelho só? Coloque aqui o nome de todo mundo.</p>
       <div id="plist"></div>
+      <ul class="inroom" id="roomList" hidden></ul>
       <button id="addPlayer" style="margin-top:8px">+ Adicionar jogador</button>
       <div class="row"><input type="checkbox" id="zoom" style="width:22px;height:22px"><label for="zoom" style="margin:0">Modo difícil: a cena começa com zoom</label></div>
     </div>
@@ -204,7 +209,7 @@ label{font-weight:600;display:block;margin:12px 0 4px}
       <div class="row"><button id="resetScore">Zerar placar</button></div>
     </div>
   </div>
-  <p class="small mut" style="margin:0">Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. Imagens © seus respectivos donos. Sala online via ntfy.sh: use um código difícil de adivinhar.</p>
+  <p class="small mut" style="margin:0">Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. Imagens © seus respectivos donos. Sala online via ntfy.sh: use um código difícil de adivinhar. <span id="appv"></span></p>
 </section>
 
 <script>
@@ -216,6 +221,7 @@ const save=(k,v)=>{try{localStorage.setItem('qfe_'+k,JSON.stringify(v))}catch{}}
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const IMG='https://image.tmdb.org/t/p/',NTFY='https://ntfy.sh/',MAXP=8;
+const APPV=11;
 const newId=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 
 /* ---------- estado (com conversão da versão de 2 jogadores) ---------- */
@@ -228,7 +234,7 @@ function migrate(o){
 }
 let S=migrate(load('state',null));
 let me=load('meId',null);if(!me){const old=load('me',null);me=old===null?null:'p'+old}
-let key=load('key',''),showList=false,R=null;
+let key=load('key',''),showList=false,showQ=false,R=null;
 const plist=()=>S.players.filter(p=>!S.removed.includes(p.id)).sort((a,b)=>a.t-b.t||(a.id<b.id?-1:1));
 const P=id=>S.players.find(p=>p.id===id);
 const N=id=>P(id)?.name||'alguém';
@@ -252,8 +258,8 @@ function setSync(t,c){const el=$('sync');el.textContent=t;el.className='sync'+(c
 function pub(k,d){
   if(!room)return;
   const v=(lastV[k]||0)+1;lastV[k]=v;lastF[k]=cid;
-  let body=JSON.stringify({k,from:cid,who:me?N(me):'',v,d});
-  if(body.length>3900&&k==='r'&&d&&d.item){d={...d,frames:d.frames.slice(0,8),item:{...d.item,names:d.item.names.slice(0,8)}};body=JSON.stringify({k,from:cid,who:me?N(me):'',v,d})}
+  let body=JSON.stringify({k,pv:APPV,from:cid,who:me?N(me):'',v,d});
+  if(body.length>3900&&k==='r'&&d&&d.item){d={...d,frames:d.frames.slice(0,8),item:{...d.item,names:d.item.names.slice(0,8)}};body=JSON.stringify({k,pv:APPV,from:cid,who:me?N(me):'',v,d})}
   fetch(NTFY+topic(),{method:'POST',body}).catch(()=>setSync('falha ao enviar','err'));
 }
 const stateData=()=>({players:S.players,removed:S.removed,score:S.score,ch:S.ch,zoom:S.zoom,hist:S.hist.slice(-12)});
@@ -261,9 +267,12 @@ let lastQ='';
 const qData=()=>S.pool.filter(p=>p.by===me).map(p=>[p.id,p.media==='movie'?'m':'t',p.title,p.year||'']);
 function pubQ(force){if(!room||!me)return;const d=qData(),j=JSON.stringify(d);if(!force&&j===lastQ)return;lastQ=j;pub('q:'+me,d)}
 const pubState=()=>{clearTimeout(sTimer);sTimer=setTimeout(()=>{pub('s',stateData());pubQ()},300)};
-function onMsg(raw){
+function onMsg(raw,evTime){
   let m;try{m=JSON.parse(raw)}catch{return}
-  if(!m||typeof m.k!=='string'||!/^(s|r|j|q:[\w]+)$/.test(m.k)||m.from===cid)return;
+  if(!m||typeof m.k!=='string'||m.from===cid)return;
+  if(!m.pv||m.pv<APPV){if(!joining||(evTime&&Date.now()/1000-evTime<900))showWarn(`Alguém na sala está com uma versão antiga do jogo e não aparece pra você. Peça pra essa pessoa abrir o link de novo e tocar em "Atualizar agora" quando aparecer, ou recarregar a página.`);return}
+  if(m.pv>APPV){showUpdate(m.pv);return}
+  if(!/^(s|r|j|q:[\w]+)$/.test(m.k))return;
   if(m.k==='j'){const p=m.d;if(p&&p.id&&!S.removed.includes(p.id)){mergePlayers([p]);save('state',S);drawAll()}return}
   if(m.k==='s'&&m.d&&m.d.players&&!joining)mergePlayers(m.d.players,m.d.removed);
   const v=m.v|0,lv=lastV[m.k]||0,lf=lastF[m.k]||'';
@@ -292,7 +301,7 @@ async function joinRoom(code,name){
   let found=false;joining=true;
   try{
     const txt=await (await fetch(`${NTFY}${topic()}/json?poll=1&since=12h`)).text();
-    for(const line of txt.split('\n')){if(!line.trim())continue;try{const ev=JSON.parse(line);if(ev.event==='message'){const b=JSON.parse(ev.message);if(b.k==='s'&&b.d?.players)found=true;onMsg(ev.message)}}catch{}}
+    for(const line of txt.split('\n')){if(!line.trim())continue;try{const ev=JSON.parse(line);if(ev.event==='message'){const b=JSON.parse(ev.message);if(b.k==='s'&&b.d?.players)found=true;onMsg(ev.message,ev.time)}}catch{}}
   }catch{setSync('sem conexão com a sala','err')}
   joining=false;
   if(!found){S.players=[];S.removed=[];S.score={};S.hist=[];S.pool=S.pool.filter(p=>p.by===me);R=null}
@@ -310,7 +319,15 @@ async function joinRoom(code,name){
   es.onmessage=e=>{try{const ev=JSON.parse(e.data);if(ev.event==='message')onMsg(ev.message)}catch{}};
   es.onerror=()=>setSync('reconectando…','err');
 }
-function leaveRoom(){if(es){es.close();es=null}room='';save('room','');setSync('jogando neste aparelho');drawRoom();drawAll()}
+function leaveRoom(){
+  if(inRoomMe()){
+    if(!S.removed.includes(me))S.removed.push(me);
+    S.pool=S.pool.filter(p=>p.by!==me);
+    if(S.ch===me)S.ch=nextAfter(me);
+    if(R&&!R.done&&R.ch===me)R=null;
+    pub('s',stateData());pub('q:'+me,[]);if(!R)pub('r',null);
+  }
+  if(es){es.close();es=null}room='';save('room','');setSync('jogando neste aparelho');drawRoom();drawAll()}
 function drawRoom(){
   if(room)$('roomIn').value=room;
   if(me&&P(me)&&!$('myName').value)$('myName').value=N(me);
@@ -318,7 +335,17 @@ function drawRoom(){
   $('roomBtn').textContent=room?'Sair da sala':'Entrar na sala';$('roomBtn').className=room?'':'pri';
   $('roomInfo').style.color='';
   $('roomInfo').textContent=room?`Sala: ${room}${me&&P(me)?' · você é '+N(me):''}`:'';
-  $('playersHelp').textContent=room?'Quem entra na sala aparece aqui sozinho. Dá pra corrigir nomes ou tirar quem saiu.':'Jogando num aparelho só? Coloque aqui o nome de todo mundo.';
+  $('playersHelp').textContent=room?'Cada pessoa entra pelo próprio aparelho, com o próprio nome. Quem for entrando aparece aqui pra todo mundo.':'Jogando num aparelho só? Coloque aqui o nome de todo mundo.';
+}
+
+/* ---------- versão do jogo ---------- */
+function showWarn(t){const w=$('warn');w.hidden=false;w.innerHTML=`<span>${esc(t)}</span>`}
+function showUpdate(v){const w=$('warn');w.hidden=false;w.innerHTML=`<span>Tem uma versão nova do jogo. Atualize pra continuar jogando com todo mundo.</span><button id="doUpdate">Atualizar agora</button>`;$('doUpdate').onclick=()=>location.replace(location.pathname+'?v='+v+'-'+Date.now().toString(36))}
+async function checkUpdate(){
+  try{
+    const t=await (await fetch(location.pathname+'?nc='+Date.now(),{cache:'no-store'})).text();
+    const m=t.match(/const APPV=(\d+);/);if(m&&+m[1]>APPV)showUpdate(+m[1]);
+  }catch{}
 }
 
 /* ---------- TMDB ---------- */
@@ -492,7 +519,7 @@ function drawStage(){
     P2.innerHTML=room?`Digite o nome abaixo e toque em <b>Jogar este</b>. ${G} não ${many?'veem':'vê'} a sua busca.`:`<b>${G}, ${many?'virem':'vire'} o rosto!</b> ${C}, digite o nome abaixo e toque em <b>Jogar este</b>.`;
     pk.hidden=false;
     const fq=S.pool.filter(p=>p.by===ch);
-    if(fq.length){$('poolPick').hidden=false;$('poolPick').textContent=room?`Jogar o próximo da sua fila: ${fq[0].title}`:`Jogar o próximo da fila de ${N(ch)} (${fq.length})`}
+    if(fq.length){$('poolPick').hidden=false;$('poolPick').textContent=room?`Jogar o próximo da sua fila (${fq.length} na fila)`:`Jogar o próximo da fila de ${N(ch)} (${fq.length})`}
     return;
   }
   if(R.loading){st.className='stage guess';setSteps(1);H.textContent='Preparando a cena…';P2.innerHTML=`${G}, ${many?'olhem':'olhe'} pra tela: ela vai aparecer em instantes.`;return}
@@ -502,7 +529,7 @@ function drawStage(){
     H.innerHTML=room&&!judge?'Que filme ou série é esse?':`${G}, que filme ou série é esse?`;
     if(R.ask)P2.innerHTML='<b>Acertou!</b> Quem foi? Toque no nome lá embaixo.';
     else P2.innerHTML=judge
-      ?`Você escolheu <b>${esc(R.item.title)}</b>. Os chutes aparecem aqui embaixo. Se alguém falar o nome em voz alta e acertar, marque quem foi lá embaixo.`
+      ?`Pronto! A cena já está na tela de ${G}. Os chutes aparecem aqui embaixo. Se alguém falar o nome em voz alta e acertar, marque quem foi lá embaixo.`
       :`Digite o nome e escolha na lista, ou aperte <b>Chutar</b>. Vale em português, inglês ou no idioma original. Chute errado, outro frame ou dica tiram 1 ponto.${many?' Quem acertar primeiro leva os pontos.':''}`;
     $('guessBox').hidden=judge||!!R.ask;
     drawGuesses();drawHints();
@@ -567,7 +594,8 @@ function drawQueue(){
   $('qTitle').textContent='Sua fila';
   $('qText').textContent='Enquanto outra pessoa escolhe ou adivinha, deixe os próximos títulos prontos. Na sua vez de escolher, o primeiro da fila começa sozinho.';
   const mine=S.pool.map((p,i)=>({p,i})).filter(x=>x.p.by===me);
-  $('myQueue').innerHTML=mine.map((x,k)=>`<li>${k+1}. ${esc(x.p.title)}${x.p.year?' ('+esc(x.p.year)+')':''}<button data-del="${x.i}" aria-label="Tirar da fila">✕</button></li>`).join('')||'<li class="mut" style="background:none;padding-left:0">Sua fila está vazia.</li>';
+  $('myQueue').className='qlist'+(showQ?'':' hid');
+  $('myQueue').innerHTML=mine.length?mine.map((x,k)=>`<li>${k+1}. <span>${esc(x.p.title)}${x.p.year?' ('+esc(x.p.year)+')':''}</span><button data-del="${x.i}" aria-label="Tirar da fila">✕</button></li>`).join('')+`<li style="background:none;padding:0"><button id="qShow">${showQ?'Esconder':'Mostrar'} títulos</button></li>`:'<li class="mut" style="background:none;padding-left:0">Sua fila está vazia.</li>';
 }
 function drawPool(){
   const l=plist();
@@ -581,6 +609,13 @@ function drawHist(){
 }
 function drawPlayers(){
   const l=plist(),box=$('plist');
+  const inR=!!room;
+  $('roomList').hidden=!inR;box.hidden=inR;
+  $('playersLabel').textContent=inR?'3. Quem está na sala':'3. Jogadores (2 a 8)';
+  if(inR){
+    $('roomList').innerHTML=l.map(p=>`<li class="${p.id===me?'me':''}">${esc(p.name)}${p.id===me?' (você)':''}</li>`).join('')||'<li>Ninguém ainda</li>';
+    $('addPlayer').hidden=true;return;
+  }
   if(box.contains(document.activeElement)&&box.children.length===l.length)return;
   box.innerHTML=l.map(p=>`<div class="prow"><input type="text" data-pn="${esc(p.id)}" value="${esc(p.name)}" maxlength="20" aria-label="Nome do jogador">${room&&p.id===me?'<span class="you">você</span>':''}${l.length>2&&!(room&&p.id===me)?`<button data-prm="${esc(p.id)}" aria-label="Tirar ${esc(p.name)}">✕</button>`:''}</div>`).join('');
   $('addPlayer').hidden=l.length>=MAXP;
@@ -666,7 +701,7 @@ $('qres').addEventListener('click',e=>{
 });
 $('gres').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;const it=($('gres')._items||[])[+b.dataset.g];if(it)submitGuess(it.title,it)});
 $('guessBox').addEventListener('submit',e=>{e.preventDefault();submitGuess($('guess').value)});
-$('myQueue').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b){S.pool.splice(+b.dataset.del,1);persist();drawAll()}});
+$('myQueue').addEventListener('click',e=>{if(e.target.closest('#qShow')){showQ=!showQ;drawQueue();return}const b=e.target.closest('[data-del]');if(b){S.pool.splice(+b.dataset.del,1);persist();drawAll()}});
 $('poolPick').addEventListener('click',()=>startRound());
 $('stBtn').addEventListener('click',e=>{if(e.target.closest('#nextRound')){R=null;update();maybeAuto()}});
 $('ctrl').addEventListener('click',e=>{
@@ -723,6 +758,7 @@ $('howLink').addEventListener('click',()=>{how.open=true});
 
 save('state',S);if(me)save('meId',me);
 drawKey();drawRoom();drawAll();
+$('appv').textContent='Versão '+APPV+'.';checkUpdate();setInterval(checkUpdate,5*60*1000);
 if(room)joinRoom(room,me&&P(me)?N(me):'');
 }
 </script>
