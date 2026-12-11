@@ -4,63 +4,110 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Que filme é esse?</title>
-<meta name="claude:search" content="Jogo de adivinhar filmes e séries a partir de um frame aleatório, para duas pessoas. Cada jogador monta uma lista secreta de títulos para o outro adivinhar, e o jogo sorteia cenas do TMDB, com dicas, zoom e placar. Visual de sala de cinema com cortina de veludo vermelho.">
+<meta name="claude:search" content="Jogo de adivinhar filmes e séries a partir de cenas, para duas pessoas, em passos guiados: um escolhe o título, o outro adivinha pelo frame, e a vez inverte. Cenas do TMDB, dicas, zoom, placar e sala online para jogar cada um no seu aparelho. Visual de sala de cinema com cortina de veludo vermelho.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: sessão de cinema em casa, divertida e direta
-   IDEA: a sala de cinema — tela branca, cortina de veludo, ingresso
+/* VOICE: sessão de cinema em casa, divertida e muito clara sobre quem faz o quê
+   IDEA: a sala de cinema — tela, cortina de veludo e um letreiro que anuncia a vez de cada um
    PICTURE: a tela 16:9 entre cortinas, onde o frame aparece
-   COLOUR and TYPE: veludo vinho, tela clara, acento turquesa de ingresso; Anton + Inter
-   LAYOUT: placar no topo, tela grande, controles, lista secreta, ajustes */
+   COLOUR and TYPE: veludo vinho, tela clara, acento turquesa de ingresso, dourado de pontos; Anton + Inter
+   LAYOUT: placar, letreiro de passos (1 escolher, 2 adivinhar, 3 resultado), tela, controles, listas e ajustes */
 :root{color-scheme:dark;--bg:#22070e;--velvet:#5c0f1f;--velvet2:#3a0913;--ink:#f6ecea;--mut:#d3b7b9;--acc:#3fc1b5;--acc2:#ffd25a;--card:#2f0c15;--line:#5a2230}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2{font-family:Anton,Impact,sans-serif;font-weight:400;letter-spacing:.01em;line-height:1.05;margin:0}
-.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
-button,input,select{font:inherit;font-size:16px}
+h1,h2,h3{font-family:Anton,Impact,sans-serif;font-weight:400;letter-spacing:.01em;line-height:1.05;margin:0}
+.band{padding:clamp(16px,3vw,32px) max(4vw,16px);max-width:1240px;margin:0 auto}
+button,input{font:inherit;font-size:16px}
 button{min-height:44px;padding:0 18px;border-radius:999px;border:0;background:#ffffff1a;color:var(--ink);font-weight:600;cursor:pointer}
 button:hover{background:#ffffff2c}button:disabled{opacity:.4;cursor:default}
-button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .pri{background:var(--acc);color:#05201d}.pri:hover{background:#5fd6cb}
 .gold{background:var(--acc2);color:#2a1a00}.gold:hover{background:#ffe08a}
-input[type=text],input[type=password]{width:100%;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#1a050b;color:var(--ink)}
-.mut{color:var(--mut)}.small{font-size:14px}
+input[type=text],input[type=password]{width:100%;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#1a050b;color:var(--ink)}
+.mut{color:var(--mut)}.small{font-size:14px}[hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 
 <style>
-.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
-.top h1{font-size:clamp(34px,6vw,52px)}
-.top h1 span{color:var(--acc2)}
-.score{display:flex;gap:10px;flex-wrap:wrap}
-.pl{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px 16px;display:flex;align-items:baseline;gap:10px}
-.pl b{font-family:Anton,sans-serif;font-weight:400;font-size:30px;color:var(--acc2)}
-.pl.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-bottom:8px}
+.top h1{font-size:clamp(32px,6vw,52px)}.top h1 span{color:var(--acc2)}
+.score{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pl{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 14px;display:flex;align-items:baseline;gap:10px}
+.pl b{font-family:Anton,sans-serif;font-weight:400;font-size:28px;color:var(--acc2)}
+.sync{font-size:13px;padding:4px 12px;border-radius:999px;background:#ffffff14;color:var(--mut)}
+.sync.on{background:#3fc1b533;color:var(--acc)}.sync.err{background:#ff5a5a26;color:#ffb3b3}
 </style>
 <header class="band top">
   <h1>Que filme <span>é esse?</span></h1>
-  <div class="score"><div class="score" id="score"></div><span class="sync" id="sync">offline</span></div>
+  <div class="score"><div class="score" id="score"></div><span class="sync" id="sync">jogando neste aparelho</span></div>
 </header>
+
 <style>
-.sync{align-self:center;font-size:13px;padding:4px 12px;border-radius:999px;background:#ffffff14;color:var(--mut)}
-.sync.on{background:#3fc1b533;color:var(--acc)}.sync.err{background:#ff5a5a26;color:#ffb3b3}
+.how{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:4px 20px}
+.how summary{cursor:pointer;font-weight:700;padding:12px 0;min-height:44px}
+.how ol{margin:0 0 14px;padding:0;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.how li{background:#ffffff0d;border-radius:14px;padding:12px 14px}
+.how li b{display:block;font-family:Anton,sans-serif;font-weight:400;font-size:22px;color:var(--acc2);margin-bottom:2px}
+@media(max-width:700px){.how ol{grid-template-columns:minmax(0,1fr)}}
 </style>
+<section class="band" style="padding-top:0;padding-bottom:12px">
+  <details class="how" id="how">
+    <summary>Como jogar (leia antes da primeira partida)</summary>
+    <ol>
+      <li><b>1. Um escolhe</b>Quem está na vez de <u>escolher</u> busca um filme ou série e toca em <b style="display:inline;font:inherit;color:var(--acc)">Jogar este</b>. O outro não pode ver a busca.</li>
+      <li><b>2. O outro adivinha</b>Aparece uma cena. Quem adivinha fala o palpite em voz alta. Pode pedir outro frame ou dica, mas cada ajuda tira 1 ponto.</li>
+      <li><b>3. Inverte</b>Acertou, ganha os pontos. Depois a vez troca: quem adivinhou agora escolhe pro outro. Vence quem tiver mais pontos.</li>
+    </ol>
+    <p class="small mut" style="margin:0 0 14px">Cada um no seu aparelho? Em <b>Ajustes</b>, os dois entram na mesma sala e marcam quem são. Antes de tudo, a chave do TMDB precisa estar colada em Ajustes.</p>
+  </details>
+</section>
+
+<style>
+.stage{background:linear-gradient(135deg,#0f3d3a,#123c45);border:2px solid var(--acc);border-radius:22px;padding:clamp(16px,2.5vw,26px)}
+.stage.guess{background:linear-gradient(135deg,#4a3606,#3d2a06);border-color:var(--acc2)}
+.stage.result{background:linear-gradient(135deg,#2f0c15,#3a1020);border-color:#ff8fa3}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.steps span{font-size:13px;font-weight:700;padding:4px 12px;border-radius:999px;background:#ffffff14;color:var(--mut)}
+.steps span.on{background:var(--ink);color:#22070e}
+.stage h2{font-size:clamp(26px,4vw,40px);margin-bottom:6px;text-wrap:balance}
+.stage p.lead{margin:0;font-size:17px;max-width:70ch}
+.pick{margin-top:14px}
+.res{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.res li{display:flex;gap:6px;align-items:stretch;background:#00000033;border-radius:14px;padding:6px}
+.res .info{flex:1;display:flex;gap:12px;align-items:center}
+.res img,.res .ph{width:36px;height:54px;border-radius:4px;object-fit:cover;background:#ffffff14;flex:none}
+.res .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+@media(max-width:520px){.res li{flex-wrap:wrap}.res .acts{width:100%}.res .acts button{flex:1}}
+.wait{margin-top:14px;padding:14px;border-radius:14px;background:#00000033;font-weight:600}
+</style>
+<section class="band" style="padding-top:0;padding-bottom:12px">
+  <div class="stage" id="stage" aria-live="polite">
+    <div class="steps" id="steps"><span>1. Escolher</span><span>2. Adivinhar</span><span>3. Resultado</span></div>
+    <h2 id="stH">Carregando…</h2>
+    <p class="lead" id="stP"></p>
+    <div class="pick" id="pick" hidden>
+      <input type="text" id="q" placeholder="Digite o nome de um filme ou série…" autocomplete="off">
+      <ul class="res" id="res"></ul>
+      <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button id="poolPick" hidden></button></div>
+    </div>
+    <div id="stBtn" style="margin-top:14px" hidden></div>
+  </div>
+</section>
 
 <style>
 .theater{position:relative;padding:18px clamp(28px,6vw,80px) 22px;background:linear-gradient(var(--velvet2),var(--velvet));border-radius:24px;overflow:hidden}
 .theater::before,.theater::after{content:"";position:absolute;top:0;bottom:0;width:clamp(22px,5vw,64px);background:repeating-linear-gradient(90deg,#7d1529 0 10px,#4a0a17 10px 22px);box-shadow:0 0 30px #0009}
-.theater::before{left:0;border-radius:24px 0 0 24px}.theater::after{right:0;border-radius:0 24px 24px 0}
+.theater::before{left:0}.theater::after{right:0}
 .screen{position:relative;aspect-ratio:16/9;background:#0b0204;border-radius:10px;overflow:hidden;box-shadow:0 0 0 6px #120307,0 20px 60px #000a}
-.screen img.frame{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .6s ease,opacity .4s}
+.screen img.frame{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .6s ease}
 .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:radial-gradient(circle at 50% 40%,#f6ecea 0,#e6d6d3 70%);color:#2a0a12}
-.msg h2{font-size:clamp(26px,4vw,40px);margin-bottom:8px}
-.msg p{margin:0 auto;max-width:46ch}
+.msg h3{font-size:clamp(24px,4vw,38px);margin-bottom:8px}.msg p{margin:0 auto;max-width:46ch}
 .reveal{position:absolute;inset:0;display:flex;gap:20px;align-items:center;padding:clamp(14px,3vw,32px);background:linear-gradient(90deg,#0b0204f2 40%,#0b020488)}
 .reveal img{width:clamp(80px,18%,160px);border-radius:8px;box-shadow:0 8px 30px #000}
-.reveal h2{font-size:clamp(24px,4vw,44px)}
+.reveal h3{font-size:clamp(24px,4vw,44px)}
 .cap{position:absolute;left:10px;bottom:10px;background:#000a;padding:2px 10px;border-radius:999px;font-size:13px}
 .status{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin:14px 0 10px;font-weight:600}
 .status .pts{color:var(--acc2)}
@@ -69,63 +116,51 @@ input[type=text],input[type=password]{width:100%;min-height:44px;padding:0 14px;
 @keyframes sp{to{transform:rotate(360deg)}}
 </style>
 <section class="band" style="padding-top:0">
-  <div class="theater">
-    <div class="screen" id="screen">
-      <div class="msg"><div><h2>Luzes apagando…</h2><p>Coloque sua chave do TMDB em Ajustes, monte a lista secreta lá embaixo e clique em <b>Sortear cena</b>.</p></div></div>
-    </div>
-  </div>
-  <div class="status"><span id="st1">Ninguém jogando ainda</span><span class="pts" id="st2"></span></div>
+  <div class="theater"><div class="screen" id="screen"></div></div>
+  <div class="status"><span id="st1"></span><span class="pts" id="st2"></span></div>
   <div class="ctrl" id="ctrl"></div>
 </section>
 
 <style>
-.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
 @media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
 .box{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px}
 .box h2{font-size:26px;margin-bottom:10px}
-.seg{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+.seg{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
 .seg button.on{background:var(--acc);color:#05201d}
-.res{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
-.res li button{width:100%;display:flex;gap:12px;align-items:center;text-align:left;border-radius:12px;padding:6px 10px;min-height:56px}
-.res img,.res .ph{width:36px;height:54px;border-radius:4px;object-fit:cover;background:#ffffff14;flex:none}
-.pool{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pool{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .chip{background:#ffffff14;border-radius:999px;padding:6px 6px 6px 14px;display:flex;gap:8px;align-items:center;font-size:14px}
 .chip button{min-height:32px;padding:0 10px;font-size:14px}
 .hid .chip span{filter:blur(6px);user-select:none}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
-label{font-weight:600;display:block;margin:10px 0 4px}
+label{font-weight:600;display:block;margin:12px 0 4px}
 .hist{list-style:none;padding:0;margin:0;display:grid;gap:6px}
 .hist li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}
-.ok{color:var(--acc)}.no{color:var(--mut)}
-a{color:var(--acc)}
+.ok{color:var(--acc)}.no{color:var(--mut)}a{color:var(--acc)}
 </style>
 <section class="band grid">
-  <div class="box" id="listBox">
-    <h2>Lista secreta</h2>
-    <p class="mut small" style="margin:0">Quem está escolhendo? Os títulos que cada um adiciona vão pro <b>outro</b> adivinhar. Não deixa o outro espiar a busca.</p>
-    <div class="seg" id="chooser"></div>
-    <input type="text" id="q" placeholder="Digite um filme ou série…" autocomplete="off">
-    <ul class="res" id="res"></ul>
-    <div class="row"><span id="poolInfo" class="mut small"></span><button id="toggleList">Mostrar títulos</button></div>
-    <div class="pool hid" id="pool"></div>
-  </div>
   <div class="box">
     <h2>Ajustes</h2>
-    <label for="key">Chave da API do TMDB</label>
-    <input type="password" id="key" placeholder="cole aqui sua chave (API Key ou Token de leitura)">
+    <label for="key">1. Chave da API do TMDB</label>
+    <input type="password" id="key" placeholder="cole aqui sua chave">
     <p class="small mut" style="margin:6px 0 0">Grátis em <a href="https://www.themoviedb.org/settings/api">themoviedb.org/settings/api</a>. Fica salva só neste navegador.</p>
-    <label>Sala online</label>
-    <p class="small mut" style="margin:0 0 6px">Os dois entram com o mesmo código, cada um no seu aparelho. Nomes, placar, lista e cenas ficam sincronizados.</p>
+    <label>2. Nomes dos jogadores</label>
+    <div class="row" style="margin-top:0"><input type="text" id="n0" style="flex:1" aria-label="Jogador 1"><input type="text" id="n1" style="flex:1" aria-label="Jogador 2"></div>
+    <label>3. Cada um no seu aparelho? (opcional)</label>
+    <p class="small mut" style="margin:0 0 6px">Um gera o código e manda pro outro. Os dois entram com o mesmo código.</p>
     <div class="row" style="margin-top:0"><input type="text" id="roomIn" placeholder="ex.: filme-7k2p9x" style="flex:1"><button id="roomGen">Gerar código</button></div>
     <div class="row"><button class="pri" id="roomBtn">Entrar na sala</button><span id="roomInfo" class="small mut"></span></div>
-    <label>Neste aparelho, eu sou</label>
-    <div class="seg" id="meSeg" style="margin-top:0"></div>
-    <label>Jogadores</label>
-    <div class="row"><input type="text" id="n0" style="flex:1"><input type="text" id="n1" style="flex:1"></div>
-    <div class="row"><input type="checkbox" id="zoom" style="width:22px;height:22px"><label for="zoom" style="margin:0">Modo difícil: frame começa com zoom</label></div>
-    <div class="row"><button id="resetScore">Zerar placar</button><span id="resetAsk" class="small"></span></div>
+    <div id="meWrap" hidden><label style="margin-top:4px">Neste aparelho, eu sou:</label><div class="seg" id="meSeg"></div></div>
+    <div class="row"><input type="checkbox" id="zoom" style="width:22px;height:22px"><label for="zoom" style="margin:0">Modo difícil: a cena começa com zoom</label></div>
+  </div>
+  <div class="box">
+    <h2>Lista guardada</h2>
+    <p class="small mut" style="margin:0">Ao escolher, você pode tocar em <b>Guardar</b> em vez de jogar na hora. Na sua vez de escolher, dá pra sortear um da sua lista.</p>
+    <div class="row"><span id="poolInfo" class="mut small"></span><button id="toggleList">Mostrar títulos</button></div>
+    <div class="pool hid" id="pool"></div>
     <h2 style="margin-top:18px">Rodadas</h2>
-    <ul class="hist" id="hist"><li class="mut">Nenhuma rodada ainda.</li></ul>
+    <ul class="hist" id="hist"></ul>
+    <div class="row"><button id="resetScore">Zerar placar</button></div>
   </div>
 </section>
 <footer class="band small mut">Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. Imagens © seus respectivos donos. Sala online via ntfy.sh: use um código difícil de adivinhar.</footer>
@@ -138,32 +173,29 @@ const load=(k,d)=>{try{const v=localStorage.getItem('qfe_'+k);return v?JSON.pars
 const save=(k,v)=>{try{localStorage.setItem('qfe_'+k,JSON.stringify(v))}catch{}};
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const pick=a=>a[Math.floor(Math.random()*a.length)];
-const IMG='https://image.tmdb.org/t/p/';
-const NTFY='https://ntfy.sh/';
+const IMG='https://image.tmdb.org/t/p/',NTFY='https://ntfy.sh/';
 
 let S=load('state',{names:['Matheus','William'],score:[0,0],pool:[],hist:[],turn:0,zoom:false});
-let key=load('key','');
-let me=load('me',0);
-let chooser=me, showList=false, R=null;
+let key=load('key',''),me=load('me',0),showList=false,R=null,searchItems=[];
+const N=i=>S.names[i];
+const chooser=()=>1-S.turn;
 
 /* ---------- sala online (ntfy.sh) ---------- */
 const cid=Math.random().toString(36).slice(2,10);
-let room=load('room',''), es=null, sTimer=null;
+let room=load('room',''),es=null,sTimer=null;
 const lastT={s:0,r:0};
 const topic=()=>'qfe-'+room;
 const clean=c=>c.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9_-]/g,'').slice(0,40);
 const hhmm=()=>new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-function setSync(txt,cls){const el=$('sync');el.textContent=txt;el.className='sync'+(cls?' '+cls:'')}
+function setSync(t,c){const el=$('sync');el.textContent=t;el.className='sync'+(c?' '+c:'')}
 function pub(k,d){
   if(!room)return;
   const t=Date.now();lastT[k]=t;
-  const body=JSON.stringify({k,from:cid,who:S.names[me],t,d});
-  fetch(NTFY+topic(),{method:'POST',body}).catch(()=>setSync('falha ao enviar','err'));
+  fetch(NTFY+topic(),{method:'POST',body:JSON.stringify({k,from:cid,who:N(me),t,d})}).catch(()=>setSync('falha ao enviar','err'));
 }
 const stateData=()=>({names:S.names,score:S.score,turn:S.turn,zoom:S.zoom,hist:S.hist.slice(-12),
   pool:S.pool.map(p=>[p.id,p.media==='movie'?'m':'t',p.title,p.year||'',p.by])});
 const pubState=()=>{clearTimeout(sTimer);sTimer=setTimeout(()=>pub('s',stateData()),300)};
-const pubRound=()=>pub('r',R);
 function onMsg(raw){
   let m;try{m=JSON.parse(raw)}catch{return}
   if(!m||!m.k||m.from===cid||!(m.t>lastT[m.k]))return;
@@ -172,40 +204,31 @@ function onMsg(raw){
     const d=m.d;
     S.names=d.names;S.score=d.score;S.turn=d.turn;S.zoom=!!d.zoom;S.hist=d.hist||[];
     S.pool=(d.pool||[]).map(([id,mm,title,year,by])=>({id,media:mm==='m'?'movie':'tv',title,year,by}));
-    save('state',S);
-    $('n0').value=S.names[0];$('n1').value=S.names[1];$('zoom').checked=S.zoom;
-    drawAll();
-  }else if(m.k==='r'){R=m.d;renderScreen();drawRound()}
+    save('state',S);$('n0').value=N(0);$('n1').value=N(1);$('zoom').checked=S.zoom;
+  }else if(m.k==='r')R=m.d;
+  drawAll();
   setSync(`sincronizado com ${m.who||'o outro'} · ${hhmm()}`,'on');
 }
 async function joinRoom(code){
-  leaveRoom(true);
-  room=code;save('room',room);
-  setSync('conectando…');drawRoom();
+  if(es){es.close();es=null}
+  room=code;save('room',room);setSync('conectando…');drawRoom();drawAll();
   let found=false;
   try{
     const txt=await (await fetch(`${NTFY}${topic()}/json?poll=1&since=12h`)).text();
-    for(const line of txt.split('\n')){
-      if(!line.trim())continue;
-      try{const ev=JSON.parse(line);if(ev.event==='message'){onMsg(ev.message);found=true}}catch{}
-    }
+    for(const line of txt.split('\n')){if(!line.trim())continue;try{const ev=JSON.parse(line);if(ev.event==='message'){onMsg(ev.message);found=true}}catch{}}
   }catch{setSync('sem conexão com a sala','err')}
-  if(!found){pub('s',stateData());pubRound()}
+  if(!found){pub('s',stateData());pub('r',R)}
   es=new EventSource(`${NTFY}${topic()}/sse`);
   es.onopen=()=>{if($('sync').textContent.startsWith('conect'))setSync('na sala · esperando o outro','on')};
   es.onmessage=e=>{try{const ev=JSON.parse(e.data);if(ev.event==='message')onMsg(ev.message)}catch{}};
   es.onerror=()=>setSync('reconectando…','err');
 }
-function leaveRoom(quiet){
-  if(es){es.close();es=null}
-  if(!quiet){room='';save('room','');setSync('offline');drawRoom()}
-}
+function leaveRoom(){if(es){es.close();es=null}room='';save('room','');setSync('jogando neste aparelho');drawRoom();drawAll()}
 function drawRoom(){
-  $('roomIn').value=room||$('roomIn').value;
+  if(room)$('roomIn').value=room;
   $('roomIn').disabled=!!room;$('roomGen').disabled=!!room;
-  $('roomBtn').textContent=room?'Sair da sala':'Entrar na sala';
-  $('roomBtn').className=room?'':'pri';
-  $('roomInfo').textContent=room?`Sala: ${room}`:'';
+  $('roomBtn').textContent=room?'Sair da sala':'Entrar na sala';$('roomBtn').className=room?'':'pri';
+  $('roomInfo').textContent=room?`Sala: ${room}`:'';$('meWrap').hidden=!room;
 }
 
 /* ---------- TMDB ---------- */
@@ -216,74 +239,10 @@ function api(path,params={}){
   if(key.startsWith('eyJ'))h.Authorization='Bearer '+key;else u.searchParams.set('api_key',key);
   return fetch(u,{headers:h}).then(r=>{if(r.status===401)throw new Error('chave');if(!r.ok)throw new Error('http');return r.json()});
 }
-const persist=()=>{save('state',S);pubState()};
-
-/* ---------- desenho ---------- */
-function drawScore(){
-  $('score').innerHTML=S.names.map((n,i)=>`<div class="pl ${R&&!R.done&&!R.loading&&R.guesser===i?'on':''}"><span>${esc(n)}${room&&i===me?' (você)':''}</span><b>${S.score[i]}</b></div>`).join('');
-}
-function drawChooser(){
-  $('chooser').innerHTML=S.names.map((n,i)=>`<button data-c="${i}" class="${chooser===i?'on':''}">${esc(n)} escolhe</button>`).join('');
-  $('meSeg').innerHTML=S.names.map((n,i)=>`<button data-me="${i}" class="${me===i?'on':''}">${esc(n)}</button>`).join('');
-}
-function drawPool(){
-  const c=[0,1].map(i=>S.pool.filter(p=>p.by===i).length);
-  $('poolInfo').textContent=`${S.names[0]} escolheu ${c[0]} · ${S.names[1]} escolheu ${c[1]}`;
-  $('pool').className='pool'+(showList?'':' hid');
-  $('toggleList').textContent=showList?'Esconder títulos':'Mostrar títulos';
-  $('pool').innerHTML=S.pool.map((p,i)=>`<div class="chip"><span>${esc(p.title)}${p.year?' ('+esc(p.year)+')':''} · ${esc(S.names[p.by])}</span><button data-del="${i}" aria-label="Remover">✕</button></div>`).join('')||'<span class="mut small">Lista vazia.</span>';
-}
-function drawHist(){
-  $('hist').innerHTML=S.hist.slice(-12).reverse().map(h=>`<li><span>${esc(h.title)}</span><span class="${h.pts?'ok':'no'}">${h.pts?esc(S.names[h.g])+' +'+h.pts:'ninguém acertou'}</span></li>`).join('')||'<li class="mut">Nenhuma rodada ainda.</li>';
-}
-function msg(title,text,spin){
-  $('screen').innerHTML=`<div class="msg"><div>${spin?'<div class="spin"></div>':''}<h2>${esc(title)}</h2><p>${text}</p></div></div>`;
-}
-function renderScreen(){
-  if(!R){msg(room?'Sala pronta':'Luzes apagando…',room?'Quando alguém clicar em <b>Sortear cena</b>, ela aparece nos dois aparelhos.':'Coloque sua chave do TMDB em Ajustes, monte a lista secreta lá embaixo e clique em <b>Sortear cena</b>.');return}
-  if(R.loading){msg('Rodando o projetor…',`Vez de <b>${esc(S.names[R.guesser])}</b> adivinhar. Nada de olhar o título!`,true);return}
-  const f=R.frames[R.idx],t=R.item;
-  let h=`<img class="frame" alt="Cena misteriosa" src="${IMG}w1280${esc(f.p)}" style="${R.zoomed?`transform:scale(2.8);transform-origin:${+R.ox}% ${+R.oy}%`:''}">`;
-  if(R.done){
-    if(f.cap)h+=`<span class="cap">${esc(f.cap)}</span>`;
-    h+=`<div class="reveal">${t.poster?`<img alt="" src="${IMG}w185${esc(t.poster)}">`:''}<div><p class="mut" style="margin:0">${t.media==='movie'?'Filme':'Série'}${t.year?' · '+esc(t.year):''}</p><h2>${esc(t.title)}</h2>${t.orig&&t.orig!==t.title?`<p class="mut" style="margin:4px 0 0">${esc(t.orig)}</p>`:''}</div></div>`;
-  }
-  $('screen').innerHTML=h;
-}
-function drawRound(){
-  drawScore();
-  const c=$('ctrl');
-  if(!R||R.loading){
-    $('st1').textContent=R?'Carregando cena…':S.pool.length?`Vez de ${S.names[S.turn]} adivinhar${room&&S.turn===me?' (você!)':''}`:'Adicione títulos na lista secreta';
-    $('st2').textContent='';
-    c.innerHTML=R?'':`<button class="pri" id="go" ${S.pool.length?'':'disabled'}>Sortear cena</button>`;
-    return;
-  }
-  const g=S.names[R.guesser];
-  if(R.done){
-    $('st1').textContent=R.won?`${g} acertou!`:'Ninguém acertou essa';
-    $('st2').textContent=R.won?`+${R.pts} pontos`:'';
-    c.innerHTML=`<button class="pri" id="go" ${S.pool.length?'':'disabled'}>Próxima rodada</button>${R.frames.length>1?'<button id="again">Ver outro frame</button>':''}`;
-    return;
-  }
-  $('st1').textContent=`${g} adivinha${room&&R.guesser===me?' (você!)':''} · frame ${R.idx+1} de ${R.frames.length}${R.hint?' · '+R.hint:''}`;
-  $('st2').textContent=`vale ${R.pts} ponto${R.pts>1?'s':''}`;
-  c.innerHTML=`<button class="gold" id="hit">${esc(g)} acertou!</button>
-    <button id="next" ${R.idx+1<R.frames.length?'':'disabled'}>Outro frame (−1)</button>
-    ${R.zoomed?'<button id="unzoom">Afastar zoom (−1)</button>':''}
-    <button id="hint" ${R.hint?'disabled':''}>Dica (−1)</button>
-    <button id="give">Revelar</button>`;
-}
-function drawAll(){drawChooser();drawPool();drawHist();renderScreen();drawRound()}
-function update(){renderScreen();drawRound();pubRound()}
-function newFrame(){R.zoomed=S.zoom;R.ox=Math.round(20+Math.random()*60);R.oy=Math.round(20+Math.random()*60)}
-const lose=()=>{R.pts=Math.max(1,R.pts-1)};
-
 async function getFrames(t){
   let out=[];
   if(t.media==='movie'){
-    let d=await api(`/movie/${t.id}/images`,{include_image_language:'null'});
-    let b=d.backdrops||[];
+    let d=await api(`/movie/${t.id}/images`,{include_image_language:'null'});let b=d.backdrops||[];
     if(b.length<3){d=await api(`/movie/${t.id}/images`);b=d.backdrops||[]}
     out=b.map(x=>({p:x.file_path}));
   }else{
@@ -303,87 +262,172 @@ async function details(t){
   try{const d=await api(`/${t.media==='movie'?'movie':'tv'}/${t.id}`,{language:'pt-BR'});
     return{...t,poster:d.poster_path||t.poster||'',orig:d.original_title||d.original_name||t.orig||''}}catch{return t}
 }
+const persist=()=>{save('state',S);pubState()};
 
-async function startRound(){
-  if(!key){msg('Falta a chave do TMDB','Cole sua chave em <b>Ajustes</b> pra liberar as cenas.');return}
-  const g=S.turn;
-  const cand=S.pool.filter(p=>p.by!==g);
-  const list=cand.length?cand:S.pool;
-  if(!list.length)return;
-  const t=list[Math.floor(Math.random()*list.length)];
-  S.pool.splice(S.pool.indexOf(t),1);persist();drawPool();
+/* ---------- desenho ---------- */
+function drawScore(){
+  $('score').innerHTML=S.names.map((n,i)=>`<div class="pl"><span>${esc(n)}${room&&i===me?' (você)':''}</span><b>${S.score[i]}</b></div>`).join('');
+}
+function setSteps(n){$('steps').querySelectorAll('span').forEach((s,i)=>s.className=i===n?'on':'')}
+function drawStage(){
+  const g=S.turn,c=chooser(),G=esc(N(g)),C=esc(N(c));
+  const st=$('stage'),H=$('stH'),P=$('stP'),pk=$('pick'),btn=$('stBtn');
+  pk.hidden=true;btn.hidden=true;$('poolPick').hidden=true;
+  if(!key){st.className='stage';setSteps(-1);H.textContent='Antes de começar: cole a chave do TMDB';P.innerHTML='Desça até <b>Ajustes</b>, cole a chave no item 1 e volte aqui.';return}
+  if(!R){
+    st.className='stage';setSteps(0);
+    H.innerHTML=`Vez de ${C} escolher um filme ou série pra ${G} adivinhar`;
+    if(room&&me===g){P.innerHTML=`<span class="wait" style="display:block;margin-top:6px">Espera um pouquinho: ${C} está escolhendo no aparelho dele. A cena vai aparecer aqui sozinha.</span>`;return}
+    P.innerHTML=room?`${C}, digite o nome abaixo e toque em <b>Jogar este</b>. ${G} não vê a sua busca.`:`<b>${G}, vire o rosto!</b> ${C}, digite o nome abaixo e toque em <b>Jogar este</b>.`;
+    pk.hidden=false;
+    const n=S.pool.filter(p=>p.by===c).length;
+    if(n){$('poolPick').hidden=false;$('poolPick').textContent=`Ou sortear da lista guardada de ${N(c)} (${n})`}
+    return;
+  }
+  if(R.loading){st.className='stage guess';setSteps(1);H.textContent='Preparando a cena…';P.innerHTML=`${G}, olhe pra tela: ela vai aparecer em instantes.`;return}
+  if(!R.done){
+    st.className='stage guess';setSteps(1);
+    H.innerHTML=`${G}, que filme ou série é esse?`;
+    P.innerHTML=room&&me===c
+      ?`Você escolheu <b>${esc(R.item.title)}</b>. Ouça o palpite de ${G} e toque em <b>${G} acertou!</b> quando ele acertar.`
+      :`Fale o palpite em voz alta. Acertou? Toque em <b>${G} acertou!</b>. Travou? Peça <b>outro frame</b> ou uma <b>dica</b> (cada ajuda tira 1 ponto). Desistiu? Toque em <b>Revelar</b>.`;
+    return;
+  }
+  st.className='stage result';setSteps(2);
+  const ng=S.turn,nc=1-S.turn;
+  H.innerHTML=R.won?`${esc(N(R.guesser))} acertou e ganhou ${R.pts} ponto${R.pts>1?'s':''}!`:'Ninguém pontuou nessa.';
+  P.innerHTML=`Agora inverte: na próxima rodada, <b>${esc(N(nc))}</b> escolhe e <b>${esc(N(ng))}</b> adivinha.`;
+  btn.hidden=false;btn.innerHTML=`<button class="pri" id="nextRound">Próxima rodada →</button>`;
+}
+function msg(h,p,spin){$('screen').innerHTML=`<div class="msg"><div>${spin?'<div class="spin"></div>':''}<h3>${esc(h)}</h3><p>${p}</p></div></div>`}
+function renderScreen(){
+  const g=S.turn,c=chooser();
+  if(!R){
+    if(room&&me===g)msg('Shhh…',`${esc(N(c))} está escolhendo pra você.`);
+    else msg('A tela está esperando',`${esc(N(c))} escolhe o título no quadro acima.`);
+    return;
+  }
+  if(R.loading){msg('Rodando o projetor…','A cena já vai aparecer.',true);return}
+  const f=R.frames[R.idx],t=R.item;
+  let h=`<img class="frame" alt="Cena misteriosa" src="${IMG}w1280${esc(f.p)}" style="${R.zoomed?`transform:scale(2.8);transform-origin:${+R.ox}% ${+R.oy}%`:''}">`;
+  if(R.done){
+    if(f.cap)h+=`<span class="cap">${esc(f.cap)}</span>`;
+    h+=`<div class="reveal">${t.poster?`<img alt="" src="${IMG}w185${esc(t.poster)}">`:''}<div><p class="mut" style="margin:0">${t.media==='movie'?'Filme':'Série'}${t.year?' · '+esc(t.year):''}</p><h3>${esc(t.title)}</h3>${t.orig&&t.orig!==t.title?`<p class="mut" style="margin:4px 0 0">${esc(t.orig)}</p>`:''}</div></div>`;
+  }
+  $('screen').innerHTML=h;
+}
+function drawCtrl(){
+  const c=$('ctrl');
+  if(!R||R.loading){$('st1').textContent='';$('st2').textContent='';c.innerHTML='';return}
+  if(R.done){$('st1').textContent='';$('st2').textContent='';c.innerHTML=R.frames.length>1?'<button id="again">Ver outra cena desse título</button>':'';return}
+  const G=esc(N(R.guesser));
+  $('st1').textContent=`Cena ${R.idx+1} de ${R.frames.length}${R.hint?' · dica: '+R.hint:''}`;
+  $('st2').textContent=`vale ${R.pts} ponto${R.pts>1?'s':''}`;
+  c.innerHTML=`<button class="gold" id="hit">${G} acertou!</button>
+    <button id="next" ${R.idx+1<R.frames.length?'':'disabled'}>Outro frame (−1)</button>
+    ${R.zoomed?'<button id="unzoom">Tirar o zoom (−1)</button>':''}
+    <button id="hint" ${R.hint?'disabled':''}>Dica (−1)</button>
+    <button id="give">Revelar</button>`;
+}
+function drawPool(){
+  const n=[0,1].map(i=>S.pool.filter(p=>p.by===i).length);
+  $('poolInfo').textContent=`${N(0)} guardou ${n[0]} · ${N(1)} guardou ${n[1]}`;
+  $('pool').className='pool'+(showList?'':' hid');
+  $('toggleList').textContent=showList?'Esconder títulos':'Mostrar títulos';
+  $('pool').innerHTML=S.pool.map((p,i)=>`<div class="chip"><span>${esc(p.title)}${p.year?' ('+esc(p.year)+')':''} · de ${esc(N(p.by))}</span><button data-del="${i}" aria-label="Remover">✕</button></div>`).join('')||'<span class="mut small">Nada guardado.</span>';
+}
+function drawHist(){
+  $('hist').innerHTML=S.hist.slice(-12).reverse().map(h=>`<li><span>${esc(h.title)}</span><span class="${h.pts?'ok':'no'}">${h.pts?esc(N(h.g))+' +'+h.pts:'ninguém acertou'}</span></li>`).join('')||'<li class="mut">Nenhuma rodada ainda.</li>';
+}
+function drawMe(){$('meSeg').innerHTML=S.names.map((n,i)=>`<button data-me="${i}" class="${me===i?'on':''}">${esc(n)}</button>`).join('')}
+function drawAll(){drawScore();drawStage();renderScreen();drawCtrl();drawPool();drawHist();drawMe()}
+function update(){drawAll();pub('r',R)}
+function newFrame(){R.zoomed=S.zoom;R.ox=Math.round(20+Math.random()*60);R.oy=Math.round(20+Math.random()*60)}
+const lose=()=>{R.pts=Math.max(1,R.pts-1)};
+
+async function startRound(chosen){
+  const g=S.turn,c=chooser();
+  let t=chosen;
+  if(!t){const list=S.pool.filter(p=>p.by===c);if(!list.length)return;t=pick(list)}
+  const at=S.pool.findIndex(p=>p.id===t.id&&p.media===t.media&&p.by===c);
+  if(at>=0)S.pool.splice(at,1);
+  persist();
   R={loading:true,guesser:g};update();
   try{
     const [frames,item]=await Promise.all([getFrames(t),details(t)]);
-    if(!frames.length){R=null;update();msg('Esse não tem cenas','O TMDB não tem frames desse título. Sorteia outro!');return}
+    if(!frames.length){R=null;update();msg('Esse não tem cenas',`O TMDB não tem cenas desse título. ${esc(N(c))}, escolha outro.`);return}
     R={item,frames,idx:0,pts:5,guesser:g,hint:'',done:false,won:false};
     newFrame();update();
+    $('screen').scrollIntoView?.({behavior:'smooth',block:'center'});
   }catch(e){
-    S.pool.push(t);persist();drawPool();R=null;update();
-    msg(e.message==='chave'?'Chave recusada':'Sem conexão com o TMDB',e.message==='chave'?'Confere a chave em <b>Ajustes</b>: pode ser a API Key (curta) ou o Token de leitura (longo, começa com eyJ).':'Verifique a internet e tente de novo.');
+    R=null;update();
+    msg(e.message==='chave'?'Chave recusada':'Sem conexão com o TMDB',e.message==='chave'?'Confira a chave em <b>Ajustes</b>.':'Verifique a internet e tente de novo.');
   }
 }
 function finish(won){
   R.done=true;R.won=won;R.zoomed=false;
   if(won)S.score[R.guesser]+=R.pts;
   S.hist.push({title:R.item.title,g:R.guesser,pts:won?R.pts:0});
-  S.turn=1-S.turn;persist();drawHist();update();
+  S.turn=1-R.guesser;persist();update();
 }
 
 /* ---------- eventos ---------- */
-let timer,searchItems=[];
+let timer;
 $('q').addEventListener('input',e=>{
   clearTimeout(timer);const q=e.target.value.trim();
   if(q.length<2){$('res').innerHTML='';return}
   timer=setTimeout(async()=>{
-    if(!key){$('res').innerHTML='<li class="mut small">Coloque a chave do TMDB em Ajustes primeiro.</li>';return}
     try{
       const d=await api('/search/multi',{query:q,language:'pt-BR',include_adult:'false'});
-      const items=(d.results||[]).filter(r=>r.media_type==='movie'||r.media_type==='tv').slice(0,8);
-      searchItems=items.map(r=>({id:r.id,media:r.media_type,title:r.title||r.name,orig:r.original_title||r.original_name,year:(r.release_date||r.first_air_date||'').slice(0,4),poster:r.poster_path||''}));
-      $('res').innerHTML=searchItems.map((r,i)=>`<li><button data-add="${i}">${r.poster?`<img alt="" src="${IMG}w92${esc(r.poster)}">`:'<span class="ph"></span>'}<span><b>${esc(r.title)}</b><br><span class="mut small">${r.media==='movie'?'Filme':'Série'}${r.year?' · '+esc(r.year):''}</span></span></button></li>`).join('')||'<li class="mut small">Nada encontrado.</li>';
-    }catch(err){$('res').innerHTML=`<li class="mut small">${err.message==='chave'?'Chave do TMDB recusada.':'Erro ao buscar. Confere a internet.'}</li>`}
+      searchItems=(d.results||[]).filter(r=>r.media_type==='movie'||r.media_type==='tv').slice(0,6)
+        .map(r=>({id:r.id,media:r.media_type,title:r.title||r.name,orig:r.original_title||r.original_name,year:(r.release_date||r.first_air_date||'').slice(0,4),poster:r.poster_path||''}));
+      $('res').innerHTML=searchItems.map((r,i)=>`<li><div class="info">${r.poster?`<img alt="" src="${IMG}w92${esc(r.poster)}">`:'<span class="ph"></span>'}<span><b>${esc(r.title)}</b><br><span class="mut small">${r.media==='movie'?'Filme':'Série'}${r.year?' · '+esc(r.year):''}</span></span></div><div class="acts"><button class="pri" data-play="${i}">Jogar este</button><button data-add="${i}">Guardar</button></div></li>`).join('')||'<li class="small">Nada encontrado. Tente o nome em inglês.</li>';
+    }catch(err){$('res').innerHTML=`<li class="small">${err.message==='chave'?'Chave do TMDB recusada. Confira em Ajustes.':'Erro ao buscar. Confira a internet.'}</li>`}
   },350);
 });
 $('res').addEventListener('click',e=>{
-  const b=e.target.closest('[data-add]');if(!b)return;
-  const r=searchItems[+b.dataset.add];
-  if(!S.pool.some(p=>p.id===r.id&&p.media===r.media))S.pool.push({...r,by:chooser});
-  persist();$('q').value='';$('res').innerHTML=`<li class="ok small">Adicionado à lista de ${esc(S.names[chooser])}. 🤫</li>`;
-  drawPool();if(!R)drawRound();
+  const pl=e.target.closest('[data-play]'),ad=e.target.closest('[data-add]');
+  if(pl){const r=searchItems[+pl.dataset.play];$('q').value='';$('res').innerHTML='';startRound({...r,by:chooser()});return}
+  if(ad){
+    const r=searchItems[+ad.dataset.add],c=chooser();
+    if(!S.pool.some(p=>p.id===r.id&&p.media===r.media&&p.by===c))S.pool.push({...r,by:c});
+    persist();ad.textContent='Guardado';ad.disabled=true;drawPool();drawStage();
+  }
 });
-$('chooser').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){chooser=+b.dataset.c;drawChooser()}});
-$('meSeg').addEventListener('click',e=>{const b=e.target.closest('[data-me]');if(b){me=+b.dataset.me;chooser=me;save('me',me);drawChooser();drawRound()}});
-$('pool').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b){S.pool.splice(+b.dataset.del,1);persist();drawPool();if(!R)drawRound()}});
-$('toggleList').addEventListener('click',()=>{showList=!showList;drawPool()});
+$('poolPick').addEventListener('click',()=>startRound());
+$('stBtn').addEventListener('click',e=>{if(e.target.closest('#nextRound')){R=null;update();$('stage').scrollIntoView?.({behavior:'smooth',block:'start'})}});
 $('ctrl').addEventListener('click',e=>{
-  const id=e.target.closest('button')?.id;if(!id)return;
-  if(id==='go'){startRound();return}
-  if(!R||R.loading)return;
-  if(id==='next'){R.idx++;lose();newFrame();update()}
-  else if(id==='again'){R.idx=(R.idx+1)%R.frames.length;R.zoomed=false;update()}
-  else if(id==='unzoom'){lose();R.zoomed=false;update()}
-  else if(id==='hint'){lose();R.hint=`${R.item.media==='movie'?'filme':'série'}${R.item.year?' de '+R.item.year:''}`;update()}
-  else if(id==='hit')finish(true);
-  else if(id==='give')finish(false);
+  const id=e.target.closest('button')?.id;if(!id||!R||R.loading)return;
+  if(id==='next'){R.idx++;lose();newFrame()}
+  else if(id==='again'){R.idx=(R.idx+1)%R.frames.length;R.zoomed=false}
+  else if(id==='unzoom'){lose();R.zoomed=false}
+  else if(id==='hint'){lose();R.hint=`${R.item.media==='movie'?'é um filme':'é uma série'}${R.item.year?' de '+R.item.year:''}`}
+  else if(id==='hit'){finish(true);return}
+  else if(id==='give'){finish(false);return}
+  update();
 });
+$('meSeg').addEventListener('click',e=>{const b=e.target.closest('[data-me]');if(b){me=+b.dataset.me;save('me',me);drawAll()}});
+$('pool').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b){S.pool.splice(+b.dataset.del,1);persist();drawPool();drawStage()}});
+$('toggleList').addEventListener('click',()=>{showList=!showList;drawPool()});
 $('roomGen').addEventListener('click',()=>{$('roomIn').value='filme-'+Math.random().toString(36).slice(2,8)});
 $('roomBtn').addEventListener('click',()=>{
-  if(room){leaveRoom(false);return}
+  if(room){leaveRoom();return}
   const c=clean($('roomIn').value);
-  if(c.length<6){$('roomInfo').textContent='Use um código com pelo menos 6 letras ou números.';return}
-  joinRoom(c);
+  if(c.length<6){$('roomInfo').textContent='Use um código com pelo menos 6 letras ou números.';$('roomInfo').style.color='#ffb3b3';return}
+  $('roomInfo').style.color='';joinRoom(c);
 });
-
 $('key').value=key;
-$('key').addEventListener('change',e=>{key=e.target.value.trim();save('key',key)});
-[0,1].forEach(i=>{$('n'+i).value=S.names[i];$('n'+i).addEventListener('input',e=>{S.names[i]=e.target.value.trim()||(i?'Jogador 2':'Jogador 1');persist();drawScore();drawChooser();drawPool();drawHist();drawRound()})});
+$('key').addEventListener('change',e=>{key=e.target.value.trim();save('key',key);drawStage()});
+[0,1].forEach(i=>{$('n'+i).value=N(i);$('n'+i).addEventListener('input',e=>{S.names[i]=e.target.value.trim()||(i?'Jogador 2':'Jogador 1');persist();drawAll()})});
 $('zoom').checked=!!S.zoom;$('zoom').addEventListener('change',e=>{S.zoom=e.target.checked;persist()});
 let askReset=false;
 $('resetScore').addEventListener('click',()=>{
-  if(!askReset){askReset=true;$('resetScore').textContent='Clique de novo pra confirmar';return}
-  askReset=false;S.score=[0,0];S.hist=[];persist();$('resetScore').textContent='Zerar placar';drawScore();drawHist();
+  if(!askReset){askReset=true;$('resetScore').textContent='Toque de novo pra confirmar';return}
+  askReset=false;S.score=[0,0];S.hist=[];persist();$('resetScore').textContent='Zerar placar';drawAll();
 });
+const how=$('how');
+if(!load('howSeen',false))how.open=true;
+how.addEventListener('toggle',()=>{if(!how.open)save('howSeen',true)});
 
 drawRoom();drawAll();
 if(room)joinRoom(room);
