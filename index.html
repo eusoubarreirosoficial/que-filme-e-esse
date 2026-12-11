@@ -46,7 +46,9 @@ input[type=text],input[type=password]{width:100%;min-height:46px;padding:0 14px;
   <nav class="links"><a href="#how" id="howLink">Como jogar</a><a href="#ajustes">Ajustes</a></nav>
 </header>
 <div class="warn" id="warn" hidden></div>
-<style>.warn{max-width:1500px;margin:0 auto 10px;padding:10px max(2vw,16px);display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#ffd25a;color:#2a1a00;font-weight:600}.warn button{background:#2a1a00;color:#ffd25a}</style>
+<style>.warn{max-width:1500px;margin:0 auto 10px;padding:10px max(2vw,16px);display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#ffd25a;color:#2a1a00;font-weight:600}.warn button{background:#2a1a00;color:#ffd25a}.warn .x{margin-left:auto;min-height:36px;padding:0 12px}
+.lobby{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}.lobby li{display:flex;justify-content:space-between;gap:10px;background:#00000033;border-radius:12px;padding:8px 12px;font-weight:600}.lobby .ok2{color:var(--acc)}.lobby .wt{color:var(--mut);font-weight:400}
+.pl.off{opacity:.45}.inroom li.off{opacity:.45}</style>
 
 <style>
 .app{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(330px,1fr);gap:18px;padding:0 max(2vw,16px) 16px;max-width:1500px;margin:0 auto;height:calc(100vh - 70px);min-height:520px}
@@ -221,7 +223,7 @@ const save=(k,v)=>{try{localStorage.setItem('qfe_'+k,JSON.stringify(v))}catch{}}
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const IMG='https://image.tmdb.org/t/p/',NTFY='https://ntfy.sh/',MAXP=8;
-const APPV=11;
+const APPV=12;
 const newId=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 
 /* ---------- estado (com conversão da versão de 2 jogadores) ---------- */
@@ -238,9 +240,16 @@ let key=load('key',''),showList=false,showQ=false,R=null;
 const plist=()=>S.players.filter(p=>!S.removed.includes(p.id)).sort((a,b)=>a.t-b.t||(a.id<b.id?-1:1));
 const P=id=>S.players.find(p=>p.id===id);
 const N=id=>P(id)?.name||'alguém';
-const validCh=()=>{const l=plist();if(!l.some(p=>p.id===S.ch))S.ch=l[0]?.id;return S.ch};
-const nextAfter=id=>{const l=plist();const i=l.findIndex(p=>p.id===id);return l[(i+1)%l.length]?.id};
-const guessersOf=ch=>plist().filter(p=>p.id!==ch).map(p=>p.id);
+const seen={},readyMap={};let myReady=false;
+const isOn=id=>!room||id===me||(seen[id]&&Date.now()-seen[id]<70000);
+const activeList=()=>plist().filter(p=>isOn(p.id));
+const validCh=()=>{const a=activeList(),l=plist();
+  if(!l.some(p=>p.id===S.ch))S.ch=(a[0]||l[0])?.id;
+  else if(!R&&a.length&&!a.some(p=>p.id===S.ch))S.ch=nextAfter(S.ch);
+  return S.ch};
+const nextAfter=id=>{const l=plist();const i=l.findIndex(p=>p.id===id);for(let k=1;k<=l.length;k++){const c=l[(i+k)%l.length];if(c&&isOn(c.id))return c.id}return l[(i+1)%l.length]?.id};
+const guessersOf=ch=>activeList().filter(p=>p.id!==ch).map(p=>p.id);
+const inLobby=()=>!!room&&!S.started;
 const joinNames=ids=>{const n=ids.map(i=>esc(N(i)));return n.length<2?(n[0]||''):n.slice(0,-1).join(', ')+' e '+n[n.length-1]};
 function mergePlayers(list,removed){
   for(const r of removed||[])if(!S.removed.includes(r))S.removed.push(r);
@@ -255,14 +264,14 @@ const topic=()=>'qfe-'+room;
 const clean=c=>c.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9_-]/g,'').slice(0,40);
 const hhmm=()=>new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
 function setSync(t,c){const el=$('sync');el.textContent=t;el.className='sync'+(c?' '+c:'')}
-function pub(k,d){
+function pub(k,d,nocache){
   if(!room)return;
   const v=(lastV[k]||0)+1;lastV[k]=v;lastF[k]=cid;
   let body=JSON.stringify({k,pv:APPV,from:cid,who:me?N(me):'',v,d});
   if(body.length>3900&&k==='r'&&d&&d.item){d={...d,frames:d.frames.slice(0,8),item:{...d.item,names:d.item.names.slice(0,8)}};body=JSON.stringify({k,pv:APPV,from:cid,who:me?N(me):'',v,d})}
-  fetch(NTFY+topic(),{method:'POST',body}).catch(()=>setSync('falha ao enviar','err'));
+  fetch(NTFY+topic()+(nocache?'?cache=no':''),{method:'POST',body}).catch(()=>setSync('falha ao enviar','err'));
 }
-const stateData=()=>({players:S.players,removed:S.removed,score:S.score,ch:S.ch,zoom:S.zoom,hist:S.hist.slice(-12)});
+const stateData=()=>({players:S.players,removed:S.removed,score:S.score,ch:S.ch,zoom:S.zoom,hist:S.hist.slice(-12),started:!!S.started});
 let lastQ='';
 const qData=()=>S.pool.filter(p=>p.by===me).map(p=>[p.id,p.media==='movie'?'m':'t',p.title,p.year||'']);
 function pubQ(force){if(!room||!me)return;const d=qData(),j=JSON.stringify(d);if(!force&&j===lastQ)return;lastQ=j;pub('q:'+me,d)}
@@ -270,10 +279,14 @@ const pubState=()=>{clearTimeout(sTimer);sTimer=setTimeout(()=>{pub('s',stateDat
 function onMsg(raw,evTime){
   let m;try{m=JSON.parse(raw)}catch{return}
   if(!m||typeof m.k!=='string'||m.from===cid)return;
-  if(!m.pv||m.pv<APPV){if(!joining||(evTime&&Date.now()/1000-evTime<900))showWarn(`Alguém na sala está com uma versão antiga do jogo e não aparece pra você. Peça pra essa pessoa abrir o link de novo e tocar em "Atualizar agora" quando aparecer, ou recarregar a página.`);return}
+  if(!m.pv||m.pv<APPV){if(!joining)showWarn(`Alguém na sala está com uma versão antiga do jogo e não aparece pra você. Peça pra essa pessoa abrir o link de novo e tocar em "Atualizar agora" quando aparecer, ou recarregar a página.`);return}
   if(m.pv>APPV){showUpdate(m.pv);return}
   if(!/^(s|r|j|q:[\w]+)$/.test(m.k))return;
-  if(m.k==='j'){const p=m.d;if(p&&p.id&&!S.removed.includes(p.id)){mergePlayers([p]);save('state',S);drawAll()}return}
+  if(m.k==='j'){
+    const p=m.d;if(!p||!p.id||S.removed.includes(p.id))return;
+    mergePlayers([p]);save('state',S);
+    if(!joining){seen[p.id]=Date.now();readyMap[p.id]=!!p.ready;if(p.ask&&inRoomMe())setTimeout(()=>hello(false),Math.random()*800)}
+    checkStart();drawAll();return}
   if(m.k==='s'&&m.d&&m.d.players&&!joining)mergePlayers(m.d.players,m.d.removed);
   const v=m.v|0,lv=lastV[m.k]||0,lf=lastF[m.k]||'';
   const fresh=v<=2&&lv>2&&m.from!==lf;
@@ -282,7 +295,9 @@ function onMsg(raw,evTime){
   if(m.k==='s'){
     const d=m.d;if(!d||!d.players)return;
     if(joining){S.players=d.players;S.removed=d.removed||[]}
-    S.score=d.score||{};S.ch=d.ch;S.zoom=!!d.zoom;S.hist=d.hist||[];
+    const was=!!S.started;
+    S.score=d.score||{};S.ch=d.ch;S.zoom=!!d.zoom;S.hist=d.hist||[];S.started=!!d.started;
+    if(was&&!S.started&&!joining){myReady=false;for(const k in readyMap)delete readyMap[k];hello(false)}
     save('state',S);$('zoom').checked=S.zoom;
   }else if(m.k==='r'){
     if(m.d&&!m.d.ch)return;
@@ -304,7 +319,8 @@ async function joinRoom(code,name){
     for(const line of txt.split('\n')){if(!line.trim())continue;try{const ev=JSON.parse(line);if(ev.event==='message'){const b=JSON.parse(ev.message);if(b.k==='s'&&b.d?.players)found=true;onMsg(ev.message,ev.time)}}catch{}}
   }catch{setSync('sem conexão com a sala','err')}
   joining=false;
-  if(!found){S.players=[];S.removed=[];S.score={};S.hist=[];S.pool=S.pool.filter(p=>p.by===me);R=null}
+  if(!found){S.players=[];S.removed=[];S.score={};S.hist=[];S.pool=S.pool.filter(p=>p.by===me);R=null;S.started=false}
+  myReady=false;
   if(name){
     const same=plist().find(p=>p.name.trim().toLowerCase()===name.trim().toLowerCase());
     if(same)me=same.id;
@@ -318,6 +334,7 @@ async function joinRoom(code,name){
   es.onopen=()=>{if($('sync').textContent.startsWith('conect'))setSync('na sala','on')};
   es.onmessage=e=>{try{const ev=JSON.parse(e.data);if(ev.event==='message')onMsg(ev.message)}catch{}};
   es.onerror=()=>setSync('reconectando…','err');
+  hello(true);
 }
 function leaveRoom(){
   if(inRoomMe()){
@@ -338,8 +355,18 @@ function drawRoom(){
   $('playersHelp').textContent=room?'Cada pessoa entra pelo próprio aparelho, com o próprio nome. Quem for entrando aparece aqui pra todo mundo.':'Jogando num aparelho só? Coloque aqui o nome de todo mundo.';
 }
 
+/* ---------- presença e sala de espera ---------- */
+function hello(ask){if(!inRoomMe())return;readyMap[me]=myReady;pub('j',{id:me,name:N(me),t:P(me).t,ready:myReady,ask:!!ask},true)}
+function checkStart(){
+  if(!inLobby()||!inRoomMe())return;
+  const a=activeList();
+  if(a.length>=2&&a.every(p=>readyMap[p.id])){S.started=true;S.ch=a[0].id;R=null;persist();drawAll()}
+}
+setInterval(()=>{if(inRoomMe())hello(false);if(room&&!document.activeElement?.matches?.('input')){drawScore();drawPlayers();drawStage();if(!R)renderScreen()}},25000);
+
 /* ---------- versão do jogo ---------- */
-function showWarn(t){const w=$('warn');w.hidden=false;w.innerHTML=`<span>${esc(t)}</span>`}
+let warnT;
+function showWarn(t){const w=$('warn');w.hidden=false;w.innerHTML=`<span>${esc(t)}</span><button class="x" id="warnX">Fechar</button>`;$('warnX').onclick=()=>{w.hidden=true};clearTimeout(warnT);warnT=setTimeout(()=>{w.hidden=true},60000)}
 function showUpdate(v){const w=$('warn');w.hidden=false;w.innerHTML=`<span>Tem uma versão nova do jogo. Atualize pra continuar jogando com todo mundo.</span><button id="doUpdate">Atualizar agora</button>`;$('doUpdate').onclick=()=>location.replace(location.pathname+'?v='+v+'-'+Date.now().toString(36))}
 async function checkUpdate(){
   try{
@@ -502,7 +529,7 @@ const persist=()=>{save('state',S);pubState()};
 const inRoomMe=()=>!!room&&!!me&&!!P(me);
 function drawScore(){
   const ch=validCh();
-  $('score').innerHTML=plist().map(p=>`<div class="pl"><span>${esc(p.name)}${room&&p.id===me?' (você)':''}${!R&&p.id===ch?' · escolhe':''}</span><b>${S.score[p.id]||0}</b></div>`).join('');
+  $('score').innerHTML=plist().map(p=>`<div class="pl${isOn(p.id)?'':' off'}"><span>${esc(p.name)}${room&&p.id===me?' (você)':''}${!R&&!inLobby()&&p.id===ch?' · escolhe':''}</span><b>${S.score[p.id]||0}</b></div>`).join('');
 }
 function setSteps(n){$('steps').querySelectorAll('span').forEach((s,i)=>s.className=i===n?'on':'')}
 function drawStage(){
@@ -511,7 +538,17 @@ function drawStage(){
   pk.hidden=true;btn.hidden=true;$('poolPick').hidden=true;$('guessBox').hidden=true;$('guesses').hidden=true;$('hintList').hidden=true;
   if(!key){st.className='stage';setSteps(-1);H.textContent='Antes de começar: cole a chave do TMDB';P2.innerHTML='Toque em <a href="#ajustes">Ajustes</a> (lá em cima), cole a chave no item 1 e volte aqui.';return}
   if(room&&!inRoomMe()){st.className='stage';setSteps(-1);H.textContent='Coloque seu nome pra jogar';P2.innerHTML='Em <a href="#ajustes">Ajustes</a>, saia da sala e entre de novo com o seu nome.';return}
-  if(plist().length<2){st.className='stage';setSteps(-1);H.textContent='Esperando mais gente';P2.innerHTML=room?`Mande o código <b>${esc(room)}</b> pra quem vai jogar. Cada pessoa entra com o próprio nome.`:'Adicione pelo menos 2 jogadores em <a href="#ajustes">Ajustes</a>.';return}
+  if(inLobby()){
+    st.className='stage';setSteps(-1);
+    const a=activeList(),wait=a.filter(p=>!readyMap[p.id]);
+    H.textContent='Sala de espera';
+    P2.innerHTML=`${a.length<2?`Mande o código <b>${esc(room)}</b> pra quem vai jogar. Cada pessoa entra pelo próprio aparelho, com o próprio nome. `:''}Quando todo mundo tocar em <b>Estou pronto</b>, o jogo começa.`
+      +`<ul class="lobby">${a.map(p=>`<li><span>${esc(p.name)}${p.id===me?' (você)':''}</span>${readyMap[p.id]?'<span class="ok2">pronto ✓</span>':'<span class="wt">ainda não</span>'}</li>`).join('')}</ul>`
+      +(a.length>=2&&wait.length?`<p class="small mut" style="margin:8px 0 0">Esperando: ${joinNames(wait.map(p=>p.id))}</p>`:'');
+    btn.hidden=false;btn.innerHTML=`<button class="${myReady?'':'pri'}" id="readyBtn">${myReady?'Não estou pronto':'Estou pronto'}</button>`;
+    return;
+  }
+  if(activeList().length<2){st.className='stage';setSteps(-1);H.textContent='Esperando mais gente';P2.innerHTML=room?`Mande o código <b>${esc(room)}</b> pra quem vai jogar. Cada pessoa entra com o próprio nome.`:'Adicione pelo menos 2 jogadores em <a href="#ajustes">Ajustes</a>.';return}
   if(!R){
     st.className='stage';setSteps(0);
     H.innerHTML=`Vez de ${C} escolher um filme ou série pra ${G} adivinhar${many?'em':''}`;
@@ -555,6 +592,7 @@ function drawGuesses(){
 function msg(h,p,spin){$('screen').innerHTML=`<div class="msg"><div>${spin?'<div class="spin"></div>':''}<h3>${esc(h)}</h3><p>${p}</p></div></div>`}
 function renderScreen(){
   const ch=validCh();
+  if(inLobby()&&!R){msg('Sala de espera','O jogo começa quando todo mundo estiver pronto.');return}
   if(!R){
     if(room&&me!==ch)msg('Shhh…',`${esc(N(ch))} está escolhendo.`);
     else msg('A tela está esperando',`${esc(N(ch))} escolhe o título no painel.`);
@@ -589,7 +627,7 @@ function drawCtrl(){
     ${room?'':marks(n=>gs.length>1?`Marcar acerto: ${n}`:'Marcar acerto (falado)')}`;
 }
 function drawQueue(){
-  const show=!!key&&inRoomMe()&&plist().length>1&&!(!R&&validCh()===me);
+  const show=!!key&&inRoomMe()&&activeList().length>1&&!(!R&&!inLobby()&&validCh()===me);
   $('queueBox').hidden=!show;if(!show)return;
   $('qTitle').textContent='Sua fila';
   $('qText').textContent='Enquanto outra pessoa escolhe ou adivinha, deixe os próximos títulos prontos. Na sua vez de escolher, o primeiro da fila começa sozinho.';
@@ -613,7 +651,7 @@ function drawPlayers(){
   $('roomList').hidden=!inR;box.hidden=inR;
   $('playersLabel').textContent=inR?'3. Quem está na sala':'3. Jogadores (2 a 8)';
   if(inR){
-    $('roomList').innerHTML=l.map(p=>`<li class="${p.id===me?'me':''}">${esc(p.name)}${p.id===me?' (você)':''}</li>`).join('')||'<li>Ninguém ainda</li>';
+    $('roomList').innerHTML=l.map(p=>`<li class="${p.id===me?'me':''}${isOn(p.id)?'':' off'}">${esc(p.name)}${p.id===me?' (você)':isOn(p.id)?'':' · fora'}</li>`).join('')||'<li>Ninguém ainda</li>';
     $('addPlayer').hidden=true;return;
   }
   if(box.contains(document.activeElement)&&box.children.length===l.length)return;
@@ -653,7 +691,7 @@ function finish(winner){
 }
 let autoBusy=false;
 function maybeAuto(){
-  if(autoBusy||R||!key||plist().length<2)return;
+  if(autoBusy||R||!key||activeList().length<2||inLobby())return;
   const ch=validCh();if(room&&me!==ch)return;
   if(!S.pool.some(p=>p.by===ch))return;
   autoBusy=true;setTimeout(()=>{autoBusy=false;if(!R&&validCh()===ch)startRound()},700);
@@ -703,7 +741,9 @@ $('gres').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!
 $('guessBox').addEventListener('submit',e=>{e.preventDefault();submitGuess($('guess').value)});
 $('myQueue').addEventListener('click',e=>{if(e.target.closest('#qShow')){showQ=!showQ;drawQueue();return}const b=e.target.closest('[data-del]');if(b){S.pool.splice(+b.dataset.del,1);persist();drawAll()}});
 $('poolPick').addEventListener('click',()=>startRound());
-$('stBtn').addEventListener('click',e=>{if(e.target.closest('#nextRound')){R=null;update();maybeAuto()}});
+$('stBtn').addEventListener('click',e=>{
+  if(e.target.closest('#readyBtn')){myReady=!myReady;readyMap[me]=myReady;hello(false);checkStart();drawAll();return}
+  if(e.target.closest('#nextRound')){R=null;update();maybeAuto()}});
 $('ctrl').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||!R||R.loading)return;
   const id=b.id,win=b.dataset.win;
@@ -749,7 +789,7 @@ $('zoom').checked=!!S.zoom;$('zoom').addEventListener('change',e=>{S.zoom=e.targ
 let askReset=false;
 $('resetScore').addEventListener('click',()=>{
   if(!askReset){askReset=true;$('resetScore').textContent='Toque de novo pra confirmar';return}
-  askReset=false;S.score={};S.hist=[];persist();$('resetScore').textContent='Zerar placar';drawAll();
+  askReset=false;S.score={};S.hist=[];if(room){S.started=false;myReady=false;for(const k in readyMap)delete readyMap[k];R=null;pub('r',null);hello(false)}persist();$('resetScore').textContent='Zerar placar';drawAll();
 });
 const how=$('how');
 if(!load('howSeen',false))how.open=true;
