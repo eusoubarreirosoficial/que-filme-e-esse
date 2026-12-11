@@ -58,7 +58,7 @@ input[type=text],input[type=password]{width:100%;min-height:48px;padding:0 14px;
     <summary>Como jogar (leia antes da primeira partida)</summary>
     <ol>
       <li><b>1. Um escolhe</b>Quem está na vez de <u>escolher</u> busca um filme ou série e toca em <b style="display:inline;font:inherit;color:var(--acc)">Jogar este</b>. O outro não pode ver a busca.</li>
-      <li><b>2. O outro adivinha</b>Aparece uma cena. Quem adivinha <u>digita</u> o nome, em português, inglês ou no idioma original. Chute errado, outro frame ou dica tiram 1 ponto cada.</li>
+      <li><b>2. O outro adivinha</b>Aparece uma cena (nos filmes, um trechinho do trailer sem som; nas séries, uma cena de episódio). Quem adivinha <u>digita</u> o nome, em português, inglês ou no idioma original. Chute errado, outro frame ou dica tiram 1 ponto cada.</li>
       <li><b>3. Inverte</b>Acertou, ganha os pontos. Depois a vez troca: quem adivinhou agora escolhe pro outro. Vence quem tiver mais pontos.</li>
     </ol>
     <p class="small mut" style="margin:0 0 14px">Cada um no seu aparelho? Em <b>Ajustes</b>, os dois entram na mesma sala e marcam quem são. Antes de tudo, a chave do TMDB precisa estar colada em Ajustes.</p>
@@ -115,6 +115,13 @@ input[type=text],input[type=password]{width:100%;min-height:48px;padding:0 14px;
 .reveal{position:absolute;inset:0;display:flex;gap:20px;align-items:center;padding:clamp(14px,3vw,32px);background:linear-gradient(90deg,#0b0204f2 40%,#0b020488)}
 .reveal img{width:clamp(80px,18%,160px);border-radius:8px;box-shadow:0 8px 30px #000}
 .reveal h3{font-size:clamp(24px,4vw,44px)}
+.yt{position:absolute;inset:0;overflow:hidden;transition:transform .6s ease;background:#000}
+.yt iframe{position:absolute;left:-15%;top:-15%;width:130%!important;height:130%!important;pointer-events:none;border:0}
+.bands::before,.bands::after{content:"";position:absolute;left:0;right:0;height:9%;background:#0b0204;z-index:2}
+.bands::before{top:0}.bands::after{bottom:0}
+.ovl{position:absolute;inset:0;z-index:3}
+#rvBox .reveal{z-index:4}
+#clipTag{z-index:4}
 .cap{position:absolute;left:10px;bottom:10px;background:#000a;padding:2px 10px;border-radius:999px;font-size:13px}
 .status{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin:14px 0 10px;font-weight:600}
 .status .pts{color:var(--acc2)}
@@ -252,24 +259,65 @@ function api(path,params={}){
   if(key.startsWith('eyJ'))h.Authorization='Bearer '+key;else u.searchParams.set('api_key',key);
   return fetch(u,{headers:h}).then(r=>{if(r.status===401)throw new Error('chave');if(!r.ok)throw new Error('http');return r.json()});
 }
+const CLIP=4;
+async function backdrops(t,n){
+  const kind=t.media==='movie'?'movie':'tv';
+  let d=await api(`/${kind}/${t.id}/images`,{include_image_language:'null'}).catch(()=>({backdrops:[]}));let b=d.backdrops||[];
+  if(b.length<2){d=await api(`/${kind}/${t.id}/images`).catch(()=>({backdrops:[]}));b=d.backdrops||[]}
+  return shuffle(b).slice(0,n).map(x=>({p:x.file_path}));
+}
 async function getFrames(t){
-  let out=[];
   if(t.media==='movie'){
-    let d=await api(`/movie/${t.id}/images`,{include_image_language:'null'});let b=d.backdrops||[];
-    if(b.length<3){d=await api(`/movie/${t.id}/images`);b=d.backdrops||[]}
-    out=b.map(x=>({p:x.file_path}));
-  }else{
-    const tv=await api(`/tv/${t.id}`);
-    const ss=(tv.seasons||[]).filter(s=>s.season_number>0&&s.episode_count>0);
-    const reqs=ss.length?Array.from({length:6},()=>{const s=pick(ss),e=1+Math.floor(Math.random()*s.episode_count);
-      return api(`/tv/${t.id}/season/${s.season_number}/episode/${e}/images`).then(d=>d.stills?.length?{p:pick(d.stills).file_path,cap:`T${s.season_number} E${e}`}:null)}):[];
-    const got=await Promise.allSettled(reqs);
-    out=got.filter(x=>x.status==='fulfilled'&&x.value).map(x=>x.value);
-    const bd=await api(`/tv/${t.id}/images`,{include_image_language:'null'}).catch(()=>({backdrops:[]}));
-    out.push(...shuffle(bd.backdrops||[]).slice(0,4).map(x=>({p:x.file_path})));
+    const v=await api(`/movie/${t.id}/videos`,{include_video_language:'pt,en,null'}).catch(()=>({results:[]}));
+    const rank={Clip:0,Trailer:1,Teaser:2};
+    const keys=(v.results||[]).filter(x=>x.site==='YouTube'&&x.type in rank)
+      .sort((a,b)=>rank[a.type]-rank[b.type]||(b.official?1:0)-(a.official?1:0)).map(x=>x.key);
+    const uniq=[...new Set(keys)].slice(0,3);
+    const fb=await backdrops(t,4);
+    if(uniq.length)return{frames:Array.from({length:8},(_,i)=>({yt:uniq[i%uniq.length],f:+(0.08+Math.random()*0.64).toFixed(3)})),fb};
+    return{frames:fb,fb:[]};
   }
+  const tv=await api(`/tv/${t.id}`);
+  const ss=(tv.seasons||[]).filter(s=>s.season_number>0&&s.episode_count>0);
+  const reqs=ss.length?Array.from({length:12},()=>{const s=pick(ss),e=1+Math.floor(Math.random()*s.episode_count);
+    return api(`/tv/${t.id}/season/${s.season_number}/episode/${e}/images`).then(d=>d.stills?.length?{p:pick(d.stills).file_path,cap:`T${s.season_number} E${e}`}:null)}):[];
+  const got=await Promise.allSettled(reqs);
+  let out=got.filter(x=>x.status==='fulfilled'&&x.value).map(x=>x.value);
+  if(out.length<2)out.push(...await backdrops(t,4));
   const seen=new Set();
-  return shuffle(out.filter(f=>f.p&&!seen.has(f.p)&&seen.add(f.p))).slice(0,10);
+  return{frames:shuffle(out.filter(f=>f.p&&!seen.has(f.p)&&seen.add(f.p))).slice(0,10),fb:[]};
+}
+/* ---------- trecho de vídeo (YouTube) ---------- */
+let ytP=null,player=null,loopT=null;
+function ytApi(){
+  if(window.YT&&YT.Player)return Promise.resolve();
+  return ytP||(ytP=new Promise(res=>{window.onYouTubeIframeAPIReady=res;const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';document.head.appendChild(sc)}));
+}
+function stopYT(){clearInterval(loopT);loopT=null;try{player&&player.destroy()}catch{}player=null}
+async function playClip(f){
+  await ytApi();
+  const w=$('ytWrap');if(!w||w.dataset.k!==f.yt||w.dataset.f!==String(f.f))return;
+  stopYT();
+  player=new YT.Player('ytP',{videoId:f.yt,width:'100%',height:'100%',
+    playerVars:{autoplay:1,mute:1,controls:0,disablekb:1,fs:0,rel:0,modestbranding:1,iv_load_policy:3,playsinline:1},
+    events:{
+      onReady:e=>{
+        const p=e.target,start=Math.floor((p.getDuration()||120)*f.f);
+        p.mute();if(R&&R.sound)try{p.unMute()}catch{}
+        p.seekTo(start,true);p.playVideo();
+        loopT=setInterval(()=>{try{p.seekTo(start,true);p.playVideo()}catch{}},CLIP*1000);
+      },
+      onError:()=>videoFail(f.yt)
+    }});
+}
+function videoFail(key){
+  if(!R||!R.frames)return;
+  const cur=R.frames[R.idx];
+  R.frames=R.frames.filter(x=>x.yt!==key);
+  if(!R.frames.length){R.frames=R.fb&&R.fb.length?R.fb:[];R.fb=[]}
+  if(!R.frames.length){stopYT();msg('Sem cenas pra esse','O vídeo desse filme não pode ser exibido aqui. Toque em Revelar e escolham outro.');return}
+  R.idx=Math.min(R.idx,R.frames.length-1);if(cur&&cur.yt!==key)R.idx=Math.max(0,R.frames.indexOf(cur));
+  update();
 }
 async function details(t){
   try{
@@ -363,6 +411,7 @@ function matches(guess,names){
 function msg(h,p,spin){$('screen').innerHTML=`<div class="msg"><div>${spin?'<div class="spin"></div>':''}<h3>${esc(h)}</h3><p>${p}</p></div></div>`}
 function renderScreen(){
   const g=S.turn,c=chooser();
+  if(!R||R.loading||!R.frames[R.idx]?.yt)stopYT();
   if(!R){
     if(room&&me===g)msg('Shhh…',`${esc(N(c))} está escolhendo pra você.`);
     else msg('A tela está esperando',`${esc(N(c))} escolhe o título no quadro acima.`);
@@ -370,7 +419,21 @@ function renderScreen(){
   }
   if(R.loading){msg('Rodando o projetor…','A cena já vai aparecer.',true);return}
   const f=R.frames[R.idx],t=R.item;
-  let h=`<img class="frame" alt="Cena misteriosa" src="${IMG}w1280${esc(f.p)}" style="${R.zoomed?`transform:scale(2.8);transform-origin:${+R.ox}% ${+R.oy}%`:''}">`;
+  const zs=R.zoomed?`transform:scale(2.8);transform-origin:${+R.ox}% ${+R.oy}%`:'';
+  const rv=R.done?`<div class="reveal">${t.poster?`<img alt="" src="${IMG}w185${esc(t.poster)}">`:''}<div><p class="mut" style="margin:0">${t.media==='movie'?'Filme':'Série'}${t.year?' · '+esc(t.year):''}</p><h3>${esc(t.title)}</h3>${[...new Set([t.orig,t.en].filter(x=>x&&x!==t.title))].map(x=>`<p class="mut" style="margin:4px 0 0">${esc(x)}</p>`).join('')}</div></div>`:'';
+  if(f.yt){
+    let w=$('ytWrap');
+    if(!w||w.dataset.k!==f.yt||w.dataset.f!==String(f.f)){
+      stopYT();
+      $('screen').innerHTML=`<div class="yt" id="ytWrap" data-k="${esc(f.yt)}" data-f="${+f.f}"><div id="ytP"></div></div><div class="bands"></div><div class="ovl"></div><span class="cap" id="clipTag">trecho de 4 s do trailer, repetindo</span><div id="rvBox"></div>`;
+      w=$('ytWrap');playClip(f);
+    }
+    w.style.cssText=zs;
+    $('rvBox').innerHTML=rv;
+    if(player&&player.unMute)try{R.sound?player.unMute():player.mute()}catch{}
+    return;
+  }
+  let h=`<img class="frame" alt="Cena misteriosa" src="${IMG}w1280${esc(f.p)}" style="${zs}">`;
   if(R.done){
     if(f.cap)h+=`<span class="cap">${esc(f.cap)}</span>`;
     h+=`<div class="reveal">${t.poster?`<img alt="" src="${IMG}w185${esc(t.poster)}">`:''}<div><p class="mut" style="margin:0">${t.media==='movie'?'Filme':'Série'}${t.year?' · '+esc(t.year):''}</p><h3>${esc(t.title)}</h3>${[...new Set([t.orig,t.en].filter(x=>x&&x!==t.title))].map(x=>`<p class="mut" style="margin:4px 0 0">${esc(x)}</p>`).join('')}</div></div>`;
@@ -382,12 +445,13 @@ function drawCtrl(){
   if(!R||R.loading){$('st1').textContent='';$('st2').textContent='';c.innerHTML='';return}
   if(R.done){$('st1').textContent='';$('st2').textContent='';c.innerHTML=R.frames.length>1?'<button id="again">Ver outra cena desse título</button>':'';return}
   const G=esc(N(R.guesser));
-  $('st1').textContent=`Cena ${R.idx+1} de ${R.frames.length}${R.hint?' · dica: '+R.hint:''}`;
+  $('st1').textContent=`${R.frames[R.idx]?.yt?'Trecho':'Cena'} ${R.idx+1} de ${R.frames.length}${R.hint?' · dica: '+R.hint:''}`;
   $('st2').textContent=`vale ${R.pts} ponto${R.pts>1?'s':''}`;
   const canMark=!room||me!==R.guesser;
   c.innerHTML=`<button id="next" ${R.idx+1<R.frames.length?'':'disabled'}>Outro frame (−1)</button>
     ${R.zoomed?'<button id="unzoom">Tirar o zoom (−1)</button>':''}
     <button id="hint" ${R.hint?'disabled':''}>Dica (−1)</button>
+    ${R.frames[R.idx]?.yt&&!R.sound?'<button id="sound">Ligar o som (−1)</button>':''}
     <button id="give">Revelar</button>
     ${canMark?`<button id="hit" class="small" style="margin-left:auto;background:transparent;border:1px solid var(--line)">Marcar acerto (falado)</button>`:''}`;
 }
@@ -416,9 +480,9 @@ async function startRound(chosen){
   persist();
   R={loading:true,guesser:g};update();
   try{
-    const [frames,item]=await Promise.all([getFrames(t),details(t)]);
+    const [{frames,fb},item]=await Promise.all([getFrames(t),details(t)]);
     if(!frames.length){R=null;update();msg('Esse não tem cenas',`O TMDB não tem cenas desse título. ${esc(N(c))}, escolha outro.`);return}
-    R={item,frames,idx:0,pts:5,guesser:g,hint:'',done:false,won:false,guesses:[]};
+    R={item,frames,fb,idx:0,pts:5,guesser:g,hint:'',done:false,won:false,guesses:[],sound:false};
     newFrame();update();
     $('screen').scrollIntoView?.({behavior:'smooth',block:'center'});
   }catch(e){
@@ -463,6 +527,7 @@ $('ctrl').addEventListener('click',e=>{
   if(id==='next'){R.idx++;lose();newFrame()}
   else if(id==='again'){R.idx=(R.idx+1)%R.frames.length;R.zoomed=false}
   else if(id==='unzoom'){lose();R.zoomed=false}
+  else if(id==='sound'){lose();R.sound=true;try{player&&player.unMute()}catch{}}
   else if(id==='hint'){lose();R.hint=`${R.item.media==='movie'?'é um filme':'é uma série'}${R.item.year?' de '+R.item.year:''}`}
   else if(id==='hit'){finish(true);return}
   else if(id==='give'){finish(false);return}
